@@ -488,3 +488,35 @@ func BenchmarkRender(b *testing.B) {
 		i = (i + 1) % d.PageCount()
 	}
 }
+
+// The case the earlier rule of runs missed: a shape of another colour
+// opened before the pair keeps it together across a step left.
+func TestPaletteGroups(t *testing.T) {
+	needDjVuLibre(t, "ddjvu", "c44", "bzz")
+	const w, h = 40, 30
+	bg := whiteLayer(t, (w+2)/3, (h+2)/3)
+	A, B := Blit{solid(7, 3), 10, 2}, Blit{solid(1, 6), 13, 0}
+	F := func(x int) Blit { return Blit{solid(2, 2), x, 20} }
+	P := func(x int) Blit { return Blit{solid(2, 2), x, 25} }
+	for name, c := range map[string]struct {
+		blits []Blit
+		cols  []int
+	}{
+		"apart":           {[]Blit{A, F(22), B}, []int{1, 0, 1}},
+		"opened before":   {[]Blit{P(5), A, F(22), B}, []int{0, 1, 0, 1}},
+		"opened at A":     {[]Blit{P(10), A, F(22), B}, []int{0, 1, 0, 1}},
+		"opened right":    {[]Blit{P(11), A, F(22), B}, []int{0, 1, 0, 1}},
+		"opened after":    {[]Blit{A, P(10), F(22), B}, []int{1, 0, 0, 1}},
+		"three colours":   {[]Blit{P(5), A, F(22), B}, []int{2, 1, 2, 1}},
+		"filler between":  {[]Blit{A, F(11), B}, []int{0, 1, 0}},
+		"same colour run": {[]Blit{A, F(13), B}, []int{0, 0, 0}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			chunks := []testChunk{{"Sjbz", encodeJB2(w, h, c.blits)},
+				paletteChunk(t, [][3]byte{{10, 10, 10}, {37, 37, 37}, {90, 20, 5}}, c.cols)}
+			path := filepath.Join(t.TempDir(), "page.djvu")
+			writePage(t, path, w, h, 1, append(chunks, layerChunks("BG44", bg)...)...)
+			matchesDjVuLibre(t, path)
+		})
+	}
+}

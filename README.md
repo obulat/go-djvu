@@ -84,12 +84,15 @@ The spec says little about how a page's layers combine. DjVuLibre does it this w
 - **Subsampling.** A layer's factor is the smallest f in 1–12 with ⌈page size / f⌉ equal to the layer's size.
 - **Background.** Enlarged by linear interpolation in sixteenths of a pixel, down the columns first and rounded to bytes, then along the rows. Output sample x reads the layer at round(16x/f) − round(8 − 8/f) sixteenths, clamped at the edges. Rows are counted from the bottom, so a layer that overhangs the page loses its top rows.
 - **Foreground layer (`FG44`).** Not interpolated: each sample covers an f×f block, counted from the bottom left. It shows only through the mask.
-- **Palette colours.** Each shape is painted in its colour. Where shapes overlap, their colours add, saturating at 255: a pixel is not just the later shape's colour. A colour counts once per pixel within a run of shapes whose left edges never move left. 
+- **Palette colours.** Each shape is painted in its colour. Where shapes overlap, their colours add, saturating at 255: a pixel is not just the later shape's colour. Shapes fall into groups, and a group's colour counts once per pixel. The rule, which fits 800 random pages of two and three colours:
+  - each colour has an open group, which a shape of that colour joins;
+  - a colour's group closes when a shape of it stands left of the group's last shape;
+  - when a shape stands left of the shape before it, that shape's group closes, along with every group opened no later than it.
 - **No background.** A page without one is bitonal: the mask is black on white, and any palette or foreground layer is ignored.
 - **Gamma.** Each layer is corrected to the display's 2.2 before the layers combine, as 255·(v/255)^(γ/2.2). Overlapping palette colours therefore add up corrected. Gammas outside [0.3, 5] count as the nearer bound.
 - **Rotation.** Flag 5 turns the page 90° clockwise and flag 6 counter-clockwise, as the spec's table says.
 
-**Known gap.** The palette-run rule holds for 280 random pages built by the tests and for all 1,276 palette pages of the test library. One case departs from it, found on a random page. A shape of one colour between two overlapping shapes of another, standing right of the second, normally ends their run. It doesn't when an earlier shape of the in-between colour stands at or left of the first. So DjVuLibre keeps some state per colour that this rule leaves out. It costs a few pixels where shapes overlap.
+The rule came in two steps. A simpler one, that a step left ends every group, fitted 398 of 400 random pages. The two misses showed that a group opened after the step's previous shape survives the step. The tests' JB2 encoder built the pages, ddjvu rendered them, and colours of 10 and 37 (then 1, 6 and 36) made each pixel's sum tell which groups counted.
 
 ## Test
 

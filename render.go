@@ -463,30 +463,65 @@ func parallelRows(n int, f func(lo, hi int)) {
 	wg.Wait()
 }
 
-// paintBlits paints each shape in its palette colour. DjVuLibre adds the
-// colours of overlapping shapes, saturating at white, except that a colour
-// counts once per pixel within a run of shapes whose left edges never move
-// left: measured, the spec says nothing of overlaps.
+// blitColour returns the palette index of blit i.
+func blitColour(pal *Palette, i int) int {
+	if pal.Index != nil && i < len(pal.Index) {
+		return pal.Index[i]
+	}
+	return 0
+}
+
+// blitGroups sorts the blits into the groups DjVuLibre paints together,
+// found by measurement (the spec says nothing of overlaps):
+//   - each colour has an open group, which a blit of that colour joins;
+//   - a colour's group closes when a blit of it stands left of the
+//     group's last blit;
+//   - when a blit stands left of the blit before it, the group of that
+//     blit closes, and with it every group opened no later.
+//
+// Groups are numbered in the order they open.
+func blitGroups(blits []Blit, pal *Palette) []int32 {
+	groups := make([]int32, len(blits))
+	open := map[int]int32{} // by colour
+	var lastX []int
+	for i, b := range blits {
+		col := blitColour(pal, i)
+		if i > 0 && b.X < blits[i-1].X {
+			k := groups[i-1]
+			for c, g := range open {
+				if g <= k {
+					delete(open, c)
+				}
+			}
+		}
+		if g, ok := open[col]; ok && b.X < lastX[g] {
+			delete(open, col)
+		}
+		g, ok := open[col]
+		if !ok {
+			g = int32(len(lastX))
+			lastX = append(lastX, 0)
+			open[col] = g
+		}
+		groups[i], lastX[g] = g, b.X
+	}
+	return groups
+}
+
+// paintBlits paints each shape in its palette colour. Overlapping shapes
+// add their colours, saturating at white, each group of blitGroups once.
 func paintBlits(dst *image.RGBA, mask *Bitmap, blits []Blit, pal *Palette) {
 	w, h := dst.Bounds().Dx(), dst.Bounds().Dy()
 	sum := make([]uint8, 3*w*h)
-	// lastRun and lastColour record the run and colour that last painted
-	// each pixel; more holds any further colours of that run.
-	lastRun := make([]int32, w*h)
-	lastColour := make([]int32, w*h)
+	groups := blitGroups(blits, pal)
+	// seen records the first group that painted each pixel, plus one;
+	// more holds any others, for the rare pixels several paint.
+	seen := make([]int32, w*h)
 	more := map[int][]int32{}
-	run, prevX := int32(1), 0
 	for i, b := range blits {
-		if i > 0 && b.X < prevX {
-			run++
-		}
-		prevX = b.X
-		ci := int32(0)
-		if pal.Index != nil && i < len(pal.Index) {
-			ci = int32(pal.Index[i])
-		}
+		g := groups[i]
 		var c color.RGBA
-		if int(ci) < len(pal.Colors) {
+		if ci := blitColour(pal, i); ci < len(pal.Colors) {
 			c = pal.Colors[ci]
 		}
 		s := b.Shape
@@ -502,13 +537,12 @@ func paintBlits(dst *image.RGBA, mask *Bitmap, blits []Blit, pal *Palette) {
 				}
 				o := iy*w + ix
 				switch {
-				case lastRun[o] != run:
-					lastRun[o], lastColour[o] = run, ci
-					delete(more, o)
-				case lastColour[o] == ci || slices.Contains(more[o], ci):
+				case seen[o] == 0:
+					seen[o] = g + 1
+				case seen[o] == g+1 || slices.Contains(more[o], g):
 					continue
 				default:
-					more[o] = append(more[o], ci)
+					more[o] = append(more[o], g)
 				}
 				o *= 3
 				sum[o] = uint8(min(255, int(sum[o])+int(c.R)))
