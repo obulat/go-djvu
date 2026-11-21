@@ -19,7 +19,8 @@ A pure-Go DjVu decoder. It replaced the viewer's cgo binding to DjVuLibre, and w
 | JPEG layers (`BGjp`, `FGjp`) | 8.3.13 | To do, with Go's `image/jpeg`; pages with them return an error |
 | G4 masks (`Smmr`) | | To do, with `golang.org/x/image/ccitt`; pages with them return an error |
 | Hidden text (`TXTz`, `TXTa`) | 8.3.5 | Done |
-| Outline (`NAVM`), annotations (`ANTz`) | 8.3.3–8.3.4 | Decompress today; parsing to do |
+| Outline (`NAVM`), annotations (`ANTz`, `ANTa`): links, metadata | 8.3.3–8.3.4 | Done |
+| Writing: BZZ compression, bundled documents with a new outline and metadata | 8.3.2–8.3.4, Appendix 4 | Done; documents of separate files to do |
 
 `Document.Image(i)` renders a page at full size, as DjVuLibre does. `Document.Render(i, w, h)` scales it to any size, averaging the pixels each output pixel covers. The viewer renders with it. Layers decode at the same time, and planes and rows spread over all cores: a 3400×4700 colour scan renders in about 250 ms, against DjVuLibre's 90; ordinary pages take about as long as with DjVuLibre. None of the 27 books in the test library uses JPEG or G4 layers.
 
@@ -56,6 +57,19 @@ The spec has mistakes that DjVuLibre's output settles:
 - **JB2, 11.5.8.** The first text line is placed from column 0, not column 1. Rows count from the bottom as the spec says.
 
 Settled the same way, and as the spec says: the two pixel templates (moving any one pixel breaks decoding); aligning a refined symbol with its match on the left of two central columns and the lower of two central rows; trimming blank edges from library symbols; descending the integer tree through decisions the range settles.
+
+## Writing
+
+`Document.WriteFile(path, Changes{Outline, Metadata})` writes a bundled document with a new table of contents or metadata. The directory is rebuilt, and every other chunk is copied byte for byte. The file is written to a temporary file, parsed again, and only then renamed over the old one.
+
+BZZ compression needs a Z´-coder encoder, which the spec doesn't describe. The decoder pins it down. The code values the decoder can still read always form an interval [L, L + 0x10000 − A):
+- a more probable symbol raises L by Z − A;
+- a less probable one keeps L;
+- renormalizing doubles L and the width.
+
+So the encoder is an ordinary arithmetic coder over L, with carries, which ends on the interval's last value and drops the 0xFF bytes the decoder reads past the end anyway. The BZZ encoder sorts the block's suffixes and codes the move-to-front indices with the decoder's contexts. DjVuLibre's `bzz -d` decompresses all of it, `djvused` reads the outlines and metadata written, and `ddjvu` renders the pages as before.
+
+As `djvused` does, a single page that gets an outline or metadata becomes a document of one page, since only a document has a directory and a shared annotation file.
 
 ## Rendering
 
@@ -94,4 +108,4 @@ Whole pages are compared with `ddjvu` at full size: every page of `DJVU_TEST_FIL
 - 100 random pages of overlapping palette shapes. A small JB2 encoder (`jb2_encoder_test.go`) places the shapes where real encoders wouldn't.
 - Pages without a background, the four rotations, and gammas from 0.1 to 25.5.
 
-Text layers are compared zone by zone with `djvused`'s `print-txt`: every page of every book with one.
+Text layers are compared zone by zone with `djvused`'s `print-txt`, on every page of every book that has one. Outlines are compared with `print-outline`, annotations with `print-ant`, and metadata with `print-meta`.
