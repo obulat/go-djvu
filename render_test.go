@@ -321,6 +321,25 @@ func TestRotation(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "page.djvu")
 			writePage(t, path, w, h, flags, chunks...)
 			matchesDjVuLibre(t, path)
+			// Rendered small, the page turns as well.
+			d, _ := Open(path)
+			full, err := d.Image(0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			b := full.Bounds()
+			small, err := d.Render(0, b.Dx()/2, b.Dy()/2)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want, got := rgbOf(resize(full, b.Dx()/2, b.Dy()/2)), rgbOf(small)
+			var sum int
+			for k := range got {
+				sum += max(int(got[k])-int(want[k]), int(want[k])-int(got[k]))
+			}
+			if mean := float64(sum) / float64(len(got)); mean > 12 {
+				t.Errorf("rendered small, %.1f levels from the page shrunk", mean)
+			}
 		})
 	}
 }
@@ -412,5 +431,60 @@ func TestGamma(t *testing.T) {
 			}
 			matchesDjVuLibre(t, path)
 		})
+	}
+}
+
+// Rendering small, straight at the size, looks as the full page shrunk:
+// on average within a level or two, for pages of every kind.
+func TestRenderSmallMatchesFull(t *testing.T) {
+	for _, path := range corpus(t) {
+		d, err := Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, i := range []int{0, d.PageCount() / 2} {
+			info, err := d.PageInfo(i)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, div := range []int{3, 5} {
+				w, h := info.Width/div, info.Height/div
+				full, err := d.Image(i)
+				if err != nil {
+					t.Fatal(err)
+				}
+				want := rgbOf(resize(full, w, h))
+				img, err := d.Render(i, w, h)
+				if err != nil {
+					t.Fatal(err)
+				}
+				got := rgbOf(img)
+				var sum int
+				for k := range got {
+					sum += max(int(got[k])-int(want[k]), int(want[k])-int(got[k]))
+				}
+				if mean := float64(sum) / float64(len(got)); mean > 2 {
+					t.Errorf("%s page %d at 1/%d: %.2f levels apart on average", filepath.Base(path), i+1, div, mean)
+				}
+			}
+		}
+	}
+}
+
+// BenchmarkRender renders DJVU_TEST_FILE's pages at a screen's size.
+func BenchmarkRender(b *testing.B) {
+	path := os.Getenv("DJVU_TEST_FILE")
+	if path == "" {
+		b.Skip("set DJVU_TEST_FILE")
+	}
+	d, err := Open(path)
+	if err != nil {
+		b.Fatal(err)
+	}
+	i := 0
+	for b.Loop() {
+		info, _ := d.PageInfo(i)
+		d.Render(i, info.Width*1200/info.Height, 1200)
+		i = (i + 1) % d.PageCount()
 	}
 }

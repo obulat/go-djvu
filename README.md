@@ -22,7 +22,12 @@ A pure-Go DjVu decoder. It replaced the viewer's cgo binding to DjVuLibre, and w
 | Outline (`NAVM`), annotations (`ANTz`, `ANTa`): links, metadata | 8.3.3–8.3.4 | Done |
 | Writing: BZZ compression, bundled documents with a new outline and metadata | 8.3.2–8.3.4, Appendix 4 | Done; documents of separate files to do |
 
-`Document.Image(i)` renders a page at full size, as DjVuLibre does. `Document.Render(i, w, h)` scales it to any size, averaging the pixels each output pixel covers. The viewer renders with it. Layers decode at the same time, and planes and rows spread over all cores: a 3400×4700 colour scan renders in about 250 ms, against DjVuLibre's 90; ordinary pages take about as long as with DjVuLibre. None of the 27 books in the test library uses JPEG or G4 layers.
+`Document.Image(i)` renders a page at full size, as DjVuLibre does. `Document.Render(i, w, h)` scales it to any size, averaging the pixels each output pixel covers. The viewer renders with it. How fast it renders:
+- **Layers in parallel.** The layers decode at the same time, and colour planes and rows spread over all cores.
+- **No needless scans.** Coefficient decoding keeps a count of each bucket's active coefficients, so a band with nothing yet to refine costs one decision instead of a scan of all its coefficients.
+- **Screen size directly.** Smaller than the page, `Render` never makes the page at full size. The background and foreground layers are averaged straight from their own samples, weighting each by the integral of the linear interpolation over the output pixel, as enlarging would. The mask becomes the share of each output pixel it covers, and the ink's colour is averaged under it. On every sampled page of the test library this is within 2 levels on average of the full page shrunk.
+
+The result: a 3400×4700 colour scan renders at screen size in about 70 ms, against DjVuLibre's 90, and an ordinary page in about 4 ms. None of the 27 books in the test library uses JPEG or G4 layers.
 
 ## Spec errata
 

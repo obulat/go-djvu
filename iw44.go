@@ -27,8 +27,11 @@ type iwComponent struct {
 	// coef holds each block's 1024 coefficients, blocks bottom row first,
 	// left to right; values have 6 fractional bits.
 	coef [][1024]int32
-	step [16]int32
-	band int
+	// active counts each block's bucket's nonzero coefficients, so that
+	// bands with nothing to refine need no scan.
+	active [][64]uint8
+	step   [16]int32
+	band   int
 
 	// flags is decodeBlockBand's scratch space; only the current band's
 	// entries mean anything.
@@ -70,6 +73,7 @@ func stepIndex(i int) int {
 func newComponent(w, h int) *iwComponent {
 	c := &iwComponent{blocksWide: (w + 31) / 32, blocksHigh: (h + 31) / 32, step: initialSteps}
 	c.coef = make([][1024]int32, c.blocksWide*c.blocksHigh)
+	c.active = make([][64]uint8, len(c.coef))
 	return c
 }
 
@@ -116,7 +120,11 @@ func (im *IW44) Decode(data []byte) error {
 		}
 		for _, c := range comps {
 			for b := range c.coef {
-				c.decodeBlockBand(zp, &c.coef[b])
+				if c.band == 0 {
+					c.decodeBlockBand(zp, &c.coef[b], &c.active[b])
+				} else {
+					c.decodeBucketBand(zp, &c.coef[b], &c.active[b])
+				}
 			}
 		}
 		for _, c := range comps {
@@ -152,7 +160,10 @@ const (
 
 // decodeBlockBand updates one block's coefficients of the current band
 // (spec 10.5).
-func (c *iwComponent) decodeBlockBand(zp *zpDecoder, coef *[1024]int32) {
+//
+// It serves every band, but the first only in practice: decodeBucketBand
+// does the others faster, where one step size serves the whole band.
+func (c *iwComponent) decodeBlockBand(zp *zpDecoder, coef *[1024]int32, counts *[64]uint8) {
 	first, n := bandBuckets[c.band][0], bandBuckets[c.band][1]
 	start, end := first*16, (first+n)*16
 	// Bands after the first have one step size; when it is out of range
@@ -246,6 +257,7 @@ func (c *iwComponent) decodeBlockBand(zp *zpDecoder, coef *[1024]int32) {
 						v = -v
 					}
 					coef[i] = v
+					counts[i/16]++
 					np = 0
 				}
 				if np > 0 {
@@ -286,6 +298,116 @@ func (c *iwComponent) decodeBlockBand(zp *zpDecoder, coef *[1024]int32) {
 			a = -a
 		}
 		coef[i] = a
+	}
+}
+
+// decodeBucketBand decodes as decodeBlockBand does, for a band after the
+// first: one step size for all of it, so a bucket's coefficients are
+// potential exactly while some are zero, and the active counts say so
+// without looking at them.
+func (c *iwComponent) decodeBucketBand(zp *zpDecoder, coef *[1024]int32, active *[64]uint8) {
+	first, n := bandBuckets[c.band][0], bandBuckets[c.band][1]
+	s := c.step[6+c.band]
+	if s <= 0 || s >= 0x8000 {
+		return
+	}
+	// The active counts as the band starts; activations below change
+	// active, not these.
+	var before [16]uint8
+	bandActive := 0
+	for j := range n {
+		before[j] = active[first+j]
+		if before[j] > 0 {
+			bandActive = 1
+		}
+	}
+	decodeBuckets := true
+	if n == 16 && bandActive == 0 {
+		decodeBuckets = zp.decode(&c.bucketCtx) == 1
+	}
+	// newly holds the coefficients activated now, bucket by bucket, which
+	// the refinement below leaves alone.
+	var newly [16]uint16
+	if decodeBuckets {
+		var decodeCoefs [16]bool
+		for j := range n {
+			if before[j] == 16 {
+				continue
+			}
+			b := first + j
+			n0 := 0
+			for _, v := range coef[4*b : 4*b+4] {
+				if v != 0 {
+					n0++
+				}
+			}
+			decodeCoefs[j] = zp.decode(&c.coefCtx[c.band][bandActive][min(n0, 3)]) == 1
+		}
+		for j := range n {
+			if !decodeCoefs[j] {
+				continue
+			}
+			b := first + j
+			act := 0
+			if before[j] > 0 {
+				act = 1
+			}
+			np := 16 - int(before[j])
+			for i := 16 * b; i < 16*b+16; i++ {
+				if coef[i] != 0 {
+					continue
+				}
+				if zp.decode(&c.activateCtx[act][min(7, np)]) == 1 {
+					v := 11 * s / 8
+					if zp.decodePassIW() == 1 {
+						v = -v
+					}
+					coef[i] = v
+					active[b]++
+					newly[j] |= 1 << (i - 16*b)
+					np = 0
+				}
+				if np > 0 {
+					np--
+				}
+			}
+		}
+	}
+	if bandActive == 0 {
+		return
+	}
+	for j := range n {
+		if before[j] == 0 {
+			continue
+		}
+		b := first + j
+		for k := range 16 {
+			i := 16*b + k
+			a := coef[i]
+			if a == 0 || newly[j]&(1<<k) != 0 {
+				continue
+			}
+			neg := a < 0
+			if neg {
+				a = -a
+			}
+			var yes int
+			if a <= 3*s {
+				yes = zp.decode(&c.increaseCtx)
+			} else {
+				yes = zp.decodePassIW()
+			}
+			l := a / (2 * s) * (2 * s)
+			if yes == 1 {
+				a = l + s + s/2
+			} else {
+				a = l + s/2
+			}
+			if neg {
+				a = -a
+			}
+			coef[i] = a
+		}
 	}
 }
 

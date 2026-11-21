@@ -96,10 +96,20 @@ func upscale(src *image.RGBA, f, w, h int) *image.RGBA {
 	return dst
 }
 
-// composite renders a page at full size. A page with a background shows
-// the mask in the foreground's colours, black without any; a page without
-// one is bitonal, the mask black on white, whatever colours it gives.
-func (d *Document) composite(p *Page) (*image.RGBA, error) {
+// layers are a page's decoded layers, before they are combined: the
+// background and foreground layers at their own sizes, gamma-corrected,
+// the mask and its shapes, and the palette, corrected too. A page without
+// a background has neither foreground nor palette: it is bitonal.
+type layers struct {
+	bg, fg *image.RGBA
+	mask   *Bitmap
+	blits  []Blit
+	pal    *Palette
+	lut    *gammaLUT
+}
+
+// decodeLayers decodes a page's layers, at the same time.
+func (d *Document) decodeLayers(p *Page) (*layers, error) {
 	for _, id := range []string{"BGjp", "FGjp", "BG2k", "FG2k", "Smmr"} {
 		if p.Chunk(id) != nil {
 			return nil, fmt.Errorf("godjvu: %s layers are not supported yet", id)
@@ -108,15 +118,9 @@ func (d *Document) composite(p *Page) (*image.RGBA, error) {
 	w, h := p.Info.Width, p.Info.Height
 	sjbz, fgbz := p.Chunk("Sjbz"), p.Chunk("FGbz")
 	hasBG := p.Chunk("BG44") != nil
-
-	// The layers decode at the same time.
-	var (
-		wg             sync.WaitGroup
-		mask           *Bitmap
-		blits          []Blit
-		fg             *image.RGBA
-		maskErr, fgErr error
-	)
+	l := &layers{lut: gammaTable(p.Info.Gamma)}
+	var wg sync.WaitGroup
+	var maskErr, fgErr error
 	if sjbz != nil {
 		wg.Go(func() {
 			dict, err := d.dictionary(p)
@@ -124,23 +128,55 @@ func (d *Document) composite(p *Page) (*image.RGBA, error) {
 				maskErr = err
 				return
 			}
-			mask, blits, maskErr = DecodeJB2Blits(sjbz.Data, dict)
+			l.mask, l.blits, maskErr = DecodeJB2Blits(sjbz.Data, dict)
 		})
 		if hasBG && fgbz == nil {
-			wg.Go(func() { fg, fgErr = decodeLayerImage(p, "FG44") })
+			wg.Go(func() { l.fg, fgErr = decodeLayerImage(p, "FG44") })
 		}
 	}
-	bg, err := decodeLayerImage(p, "BG44")
+	var err error
+	l.bg, err = decodeLayerImage(p, "BG44")
 	wg.Wait()
 	for _, e := range []error{err, maskErr, fgErr} {
 		if e != nil {
 			return nil, e
 		}
 	}
-
+	if l.mask != nil && (l.mask.Width != w || l.mask.Height != h) {
+		return nil, fmt.Errorf("godjvu: %dx%d mask on a %dx%d page", l.mask.Width, l.mask.Height, w, h)
+	}
+	if l.bg == nil {
+		l.fg = nil
+		return l, nil
+	}
 	// Layers are corrected before they combine: overlapping palette
-	// colours add up corrected.
-	lut := gammaTable(p.Info.Gamma)
+	// colours add up corrected. The background is corrected where it is
+	// used, once enlarged or shrunk, as the full-size page always was.
+	l.lut.apply(l.fg)
+	if l.mask != nil && fgbz != nil {
+		l.pal, err = DecodePalette(fgbz.Data)
+		if err != nil {
+			return nil, err
+		}
+		if l.lut != nil {
+			for i, c := range l.pal.Colors {
+				l.pal.Colors[i] = color.RGBA{l.lut[c.R], l.lut[c.G], l.lut[c.B], 255}
+			}
+		}
+	}
+	return l, nil
+}
+
+// composite renders a page at full size. A page with a background shows
+// the mask in the foreground's colours, black without any; a page without
+// one is bitonal, the mask black on white, whatever colours it gives.
+func (d *Document) composite(p *Page) (*image.RGBA, error) {
+	l, err := d.decodeLayers(p)
+	if err != nil {
+		return nil, err
+	}
+	w, h := p.Info.Width, p.Info.Height
+	bg, fg, mask, blits, lut := l.bg, l.fg, l.mask, l.blits, l.lut
 	var dst *image.RGBA
 	if bg != nil {
 		dst = upscale(bg, subsampling(w, bg.Bounds().Dx()), w, h)
@@ -161,23 +197,10 @@ func (d *Document) composite(p *Page) (*image.RGBA, error) {
 	if mask.Width != w || mask.Height != h {
 		return nil, fmt.Errorf("godjvu: %dx%d mask on a %dx%d page", mask.Width, mask.Height, w, h)
 	}
-	if bg != nil && fgbz != nil {
-		pal, err := DecodePalette(fgbz.Data)
-		if err != nil {
-			return nil, err
-		}
-		if lut != nil {
-			for i, c := range pal.Colors {
-				pal.Colors[i] = color.RGBA{lut[c.R], lut[c.G], lut[c.B], 255}
-			}
-		}
-		paintBlits(dst, mask, blits, pal)
+	if l.pal != nil {
+		paintBlits(dst, mask, blits, l.pal)
 		return dst, nil
 	}
-	if bg == nil {
-		fg = nil
-	}
-	lut.apply(fg)
 	paintMask(dst, mask, fg)
 	return dst, nil
 }
@@ -256,16 +279,34 @@ func (lut *gammaLUT) apply(img *image.RGBA) {
 }
 
 // Render renders page i, counted from 0, turned as its INFO chunk says and
-// scaled to w×h pixels, each the average of the page's pixels it covers.
+// scaled to w×h pixels, each about the average of the page's pixels it
+// covers. Smaller than the page, it never makes the page at full size.
 func (d *Document) Render(i, w, h int) (*image.RGBA, error) {
 	if w <= 0 || h <= 0 {
 		return nil, fmt.Errorf("godjvu: bad render size %dx%d", w, h)
 	}
-	img, err := d.Image(i)
+	p, err := d.Page(i)
 	if err != nil {
 		return nil, err
 	}
-	return resize(img, w, h), nil
+	pw, ph := p.Info.Size()
+	if w >= pw && h >= ph {
+		img, err := d.Image(i)
+		if err != nil {
+			return nil, err
+		}
+		return resize(img, w, h), nil
+	}
+	// Smaller than the page: straight at that size, before the rotation.
+	sw, sh := w, h
+	if p.Info.Rotation == Rotate90 || p.Info.Rotation == Rotate270 {
+		sw, sh = h, w
+	}
+	img, err := d.renderSmall(p, sw, sh)
+	if err != nil {
+		return nil, fmt.Errorf("godjvu: page %d: %w", i+1, err)
+	}
+	return rotate(img, p.Info.Rotation), nil
 }
 
 // rotate turns img clockwise by r.
