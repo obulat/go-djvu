@@ -91,9 +91,14 @@ type Component struct {
 type ComponentType int
 
 const (
+	// Shared is a file other files include, as a JB2 dictionary.
 	Shared ComponentType = iota
 	PageComponent
 	Thumbnails
+	// SharedAnnotations is the file of annotations every page includes,
+	// which holds the document's metadata. The spec lists types 0 to 2
+	// only; djvused writes this one as 3.
+	SharedAnnotations
 )
 
 // Page is a page of a document.
@@ -121,6 +126,9 @@ type Document struct {
 	dir        string
 	Components []*Component
 	pages      []*Component
+	// root is the file's FORM: the page itself, or the DJVM holding the
+	// directory and the outline.
+	root *Chunk
 
 	// mu guards the components' lazily loaded forms and dicts, the shared
 	// JB2 dictionaries decoded so far, by their Djbz chunk.
@@ -144,7 +152,7 @@ func Parse(data []byte, dir string) (*Document, error) {
 	if err != nil {
 		return nil, err
 	}
-	d := &Document{dir: dir}
+	d := &Document{dir: dir, root: root}
 	switch root.Form {
 	case "DJVU":
 		c := &Component{ID: "", Type: PageComponent, form: root}

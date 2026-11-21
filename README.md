@@ -45,6 +45,8 @@ The spec has mistakes that DjVuLibre's output settles:
 - **IW44, 10.6.4, rows of 4 to 7 samples.** DjVuLibre's lifting reads the odd samples just past a row's end, up to index 7, as copies of the row's last odd sample, not as zero. Rows of up to 3 or of 8 and more samples, and all columns, follow the spec. At the coarsest scale this concerns layers 49 to 112 pixels wide, and similar ranges at the finer scales, so small foregrounds and thumbnails. The rule came from impulse responses: `iw44_probe_test.go` encodes IW44 data with a single chosen coefficient, with a small Z´-coder encoder, and compares DjVuLibre's rendering of it.
 - **IW44, 10.6.4, overflow.** DjVuLibre keeps the samples of the inverse transform in 16 bits. Where sharp black-and-white detail makes a lifting pass overflow, the result wraps around rather than clamps, and those pixels come out inverted. It happens on a few pages of real books. The wrap is certain after the column passes. After the row passes no test image overflows, so wrapping there too is the natural guess but unconfirmed.
 - **IW44, 10.6.7.** Blue is Y + 2Cb − ⌊Cb/4⌋, not Y + ⌊7Cb/4⌋.
+- **Directory, 8.3.2.** The file of annotations every page includes, which holds the document's metadata, has type 3. The spec lists types 0 to 2 only.
+- **Metadata.** The spec names no metadata. DjVuLibre's `djvused` keeps it as `(metadata (key "value") …)` in that shared annotation file, and godjvu reads and writes it the same way.
 - **Text, 8.3.5.**
   - A zone's text offset is biased by 0x8000, like its coordinates. The spec says the field is unused and 0.
   - Each zone's text ends with the separators after it, and some words hold separators at the start or in the middle too. `Text` drops the trailing ones; `Words` drops them all.
