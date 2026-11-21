@@ -1,0 +1,201 @@
+package godjvu
+
+// zpState is a row of the Z´-coder's state table (spec Appendix 3, Table 9).
+type zpState struct {
+	delta uint32 // ∆k: how much an MPS shrinks the interval
+	theta uint32 // θk: the threshold above which an MPS moves the state
+	mps   uint8  // µk: the next state after an MPS that moves it
+	lps   uint8  // λk: the next state after an LPS
+}
+
+// zpTable is Table 9. The printed table has typos, which are settled here by
+// the table's own structure: states 85–145 and 146–250 come in twins whose
+// rows match but for their next states, which differ by 43.
+//
+//	49, 50  θ "0x7DOF"   → 0x7D0F
+//	95      ∆ "0xl0CA"   → 0x10CA, as its twin 138
+//	97      ∆ "0x0BSD"   → 0x0B5D, as 140
+//	99      ∆ "0x0Y8A"   → 0x078A, as 142
+//	123     ∆ "0x0SAD"   → 0x08AD, as 166
+//	140     λ "1?0"      → 170, as 97's λ 127 + 43
+//	151     ∆ "0x01?A"   → 0x017A, as 90, whose place it takes in the chain 88/149 → 90/151 → 92/153
+//	163     ∆ "0x011?"   → 0x0117, as 102, its twin; JB2 data settles it
+//	195     ∆ "0x0D½8"   → 0x0DC8, as 136, after 134/193 0x09DE
+//
+// States 251–255 are not in the table; no state leads to them.
+var zpTable = [256]zpState{
+	{0x8000, 0x0000, 84, 145}, {0x8000, 0x0000, 3, 4}, {0x8000, 0x0000, 4, 3}, {0x6BBD, 0x10A5, 5, 1},
+	{0x6BBD, 0x10A5, 6, 2}, {0x5D45, 0x1F28, 7, 3}, {0x5D45, 0x1F28, 8, 4}, {0x51B9, 0x2BD3, 9, 5},
+	{0x51B9, 0x2BD3, 10, 6}, {0x4813, 0x36E3, 11, 7}, {0x4813, 0x36E3, 12, 8}, {0x3FD5, 0x408C, 13, 9},
+	{0x3FD5, 0x408C, 14, 10}, {0x38B1, 0x48FD, 15, 11}, {0x38B1, 0x48FD, 16, 12}, {0x3275, 0x505D, 17, 13},
+	{0x3275, 0x505D, 18, 14}, {0x2CFD, 0x56D0, 19, 15}, {0x2CFD, 0x56D0, 20, 16}, {0x2825, 0x5C71, 21, 17},
+	{0x2825, 0x5C71, 22, 18}, {0x23AB, 0x615B, 23, 19}, {0x23AB, 0x615B, 24, 20}, {0x1F87, 0x65A5, 25, 21},
+	{0x1F87, 0x65A5, 26, 22}, {0x1BBB, 0x6962, 27, 23}, {0x1BBB, 0x6962, 28, 24}, {0x1845, 0x6CA2, 29, 25},
+	{0x1845, 0x6CA2, 30, 26}, {0x1523, 0x6F74, 31, 27}, {0x1523, 0x6F74, 32, 28}, {0x1253, 0x71E6, 33, 29},
+	{0x1253, 0x71E6, 34, 30}, {0x0FCF, 0x7404, 35, 31}, {0x0FCF, 0x7404, 36, 32}, {0x0D95, 0x75D6, 37, 33},
+	{0x0D95, 0x75D6, 38, 34}, {0x0B9D, 0x7768, 39, 35}, {0x0B9D, 0x7768, 40, 36}, {0x09E3, 0x78C2, 41, 37},
+	{0x09E3, 0x78C2, 42, 38}, {0x0861, 0x79EA, 43, 39}, {0x0861, 0x79EA, 44, 40}, {0x0711, 0x7AE7, 45, 41},
+	{0x0711, 0x7AE7, 46, 42}, {0x05F1, 0x7BBE, 47, 43}, {0x05F1, 0x7BBE, 48, 44}, {0x04F9, 0x7C75, 49, 45},
+	{0x04F9, 0x7C75, 50, 46}, {0x0425, 0x7D0F, 51, 47}, {0x0425, 0x7D0F, 52, 48}, {0x0371, 0x7D91, 53, 49},
+	{0x0371, 0x7D91, 54, 50}, {0x02D9, 0x7DFE, 55, 51}, {0x02D9, 0x7DFE, 56, 52}, {0x0259, 0x7E5A, 57, 53},
+	{0x0259, 0x7E5A, 58, 54}, {0x01ED, 0x7EA6, 59, 55}, {0x01ED, 0x7EA6, 60, 56}, {0x0193, 0x7EE6, 61, 57},
+	{0x0193, 0x7EE6, 62, 58}, {0x0149, 0x7F1A, 63, 59}, {0x0149, 0x7F1A, 64, 60}, {0x010B, 0x7F45, 65, 61},
+	{0x010B, 0x7F45, 66, 62}, {0x00D5, 0x7F6B, 67, 63}, {0x00D5, 0x7F6B, 68, 64}, {0x00A5, 0x7F8D, 69, 65},
+	{0x00A5, 0x7F8D, 70, 66}, {0x007B, 0x7FAA, 71, 67}, {0x007B, 0x7FAA, 72, 68}, {0x0057, 0x7FC3, 73, 69},
+	{0x0057, 0x7FC3, 74, 70}, {0x003B, 0x7FD7, 75, 71}, {0x003B, 0x7FD7, 76, 72}, {0x0023, 0x7FE7, 77, 73},
+	{0x0023, 0x7FE7, 78, 74}, {0x0013, 0x7FF2, 79, 75}, {0x0013, 0x7FF2, 80, 76}, {0x0007, 0x7FFA, 81, 77},
+	{0x0007, 0x7FFA, 82, 78}, {0x0001, 0x7FFF, 81, 79}, {0x0001, 0x7FFF, 82, 80}, {0x5695, 0x0000, 9, 85},
+	{0x24EE, 0x0000, 86, 226}, {0x8000, 0x0000, 5, 6}, {0x0D30, 0x0000, 88, 176}, {0x481A, 0x0000, 89, 143},
+	{0x0481, 0x0000, 90, 138}, {0x3579, 0x0000, 91, 141}, {0x017A, 0x0000, 92, 112}, {0x24EF, 0x0000, 93, 135},
+	{0x007B, 0x0000, 94, 104}, {0x1978, 0x0000, 95, 133}, {0x0028, 0x0000, 96, 100}, {0x10CA, 0x0000, 97, 129},
+	{0x000D, 0x0000, 82, 98}, {0x0B5D, 0x0000, 99, 127}, {0x0034, 0x0000, 76, 72}, {0x078A, 0x0000, 101, 125},
+	{0x00A0, 0x0000, 70, 102}, {0x050F, 0x0000, 103, 123}, {0x0117, 0x0000, 66, 60}, {0x0358, 0x0000, 105, 121},
+	{0x01EA, 0x0000, 106, 110}, {0x0234, 0x0000, 107, 119}, {0x0144, 0x0000, 66, 108}, {0x0173, 0x0000, 109, 117},
+	{0x0234, 0x0000, 60, 54}, {0x00F5, 0x0000, 111, 115}, {0x0353, 0x0000, 56, 48}, {0x00A1, 0x0000, 69, 113},
+	{0x05C5, 0x0000, 114, 134}, {0x011A, 0x0000, 65, 59}, {0x03CF, 0x0000, 116, 132}, {0x01AA, 0x0000, 61, 55},
+	{0x0285, 0x0000, 118, 130}, {0x0286, 0x0000, 57, 51}, {0x01AB, 0x0000, 120, 128}, {0x03D3, 0x0000, 53, 47},
+	{0x011A, 0x0000, 122, 126}, {0x05C5, 0x0000, 49, 41}, {0x00BA, 0x0000, 124, 62}, {0x08AD, 0x0000, 43, 37},
+	{0x007A, 0x0000, 72, 66}, {0x0CCC, 0x0000, 39, 31}, {0x01EB, 0x0000, 60, 54}, {0x1302, 0x0000, 33, 25},
+	{0x02E6, 0x0000, 56, 50}, {0x1B81, 0x0000, 29, 131}, {0x045E, 0x0000, 52, 46}, {0x24EF, 0x0000, 23, 17},
+	{0x0690, 0x0000, 48, 40}, {0x2865, 0x0000, 23, 15}, {0x09DE, 0x0000, 42, 136}, {0x3987, 0x0000, 137, 7},
+	{0x0DC8, 0x0000, 38, 32}, {0x2C99, 0x0000, 21, 139}, {0x10CA, 0x0000, 140, 172}, {0x3B5F, 0x0000, 15, 9},
+	{0x0B5D, 0x0000, 142, 170}, {0x5695, 0x0000, 9, 85}, {0x078A, 0x0000, 144, 168}, {0x8000, 0x0000, 141, 248},
+	{0x050F, 0x0000, 146, 166}, {0x24EE, 0x0000, 147, 247}, {0x0358, 0x0000, 148, 164}, {0x0D30, 0x0000, 149, 197},
+	{0x0234, 0x0000, 150, 162}, {0x0481, 0x0000, 151, 95}, {0x0173, 0x0000, 152, 160}, {0x017A, 0x0000, 153, 173},
+	{0x00F5, 0x0000, 154, 158}, {0x007B, 0x0000, 155, 165}, {0x00A1, 0x0000, 70, 156}, {0x0028, 0x0000, 157, 161},
+	{0x011A, 0x0000, 66, 60}, {0x000D, 0x0000, 81, 159}, {0x01AA, 0x0000, 62, 56}, {0x0034, 0x0000, 75, 71},
+	{0x0286, 0x0000, 58, 52}, {0x00A0, 0x0000, 69, 163}, {0x03D3, 0x0000, 54, 48}, {0x0117, 0x0000, 65, 59},
+	{0x05C5, 0x0000, 50, 42}, {0x01EA, 0x0000, 167, 171}, {0x08AD, 0x0000, 44, 38}, {0x0144, 0x0000, 65, 169},
+	{0x0CCC, 0x0000, 40, 32}, {0x0234, 0x0000, 59, 53}, {0x1302, 0x0000, 34, 26}, {0x0353, 0x0000, 55, 47},
+	{0x1B81, 0x0000, 30, 174}, {0x05C5, 0x0000, 175, 193}, {0x24EF, 0x0000, 24, 18}, {0x03CF, 0x0000, 177, 191},
+	{0x2B74, 0x0000, 178, 222}, {0x0285, 0x0000, 179, 189}, {0x201D, 0x0000, 180, 218}, {0x01AB, 0x0000, 181, 187},
+	{0x1715, 0x0000, 182, 216}, {0x011A, 0x0000, 183, 185}, {0x0FB7, 0x0000, 184, 214}, {0x00BA, 0x0000, 69, 61},
+	{0x0A67, 0x0000, 186, 212}, {0x01EB, 0x0000, 59, 53}, {0x06E7, 0x0000, 188, 210}, {0x02E6, 0x0000, 55, 49},
+	{0x0496, 0x0000, 190, 208}, {0x045E, 0x0000, 51, 45}, {0x030D, 0x0000, 192, 206}, {0x0690, 0x0000, 47, 39},
+	{0x0206, 0x0000, 194, 204}, {0x09DE, 0x0000, 41, 195}, {0x0155, 0x0000, 196, 202}, {0x0DC8, 0x0000, 37, 31},
+	{0x00E1, 0x0000, 198, 200}, {0x2B74, 0x0000, 199, 243}, {0x0094, 0x0000, 72, 64}, {0x201D, 0x0000, 201, 239},
+	{0x0188, 0x0000, 62, 56}, {0x1715, 0x0000, 203, 237}, {0x0252, 0x0000, 58, 52}, {0x0FB7, 0x0000, 205, 235},
+	{0x0383, 0x0000, 54, 48}, {0x0A67, 0x0000, 207, 233}, {0x0547, 0x0000, 50, 44}, {0x06E7, 0x0000, 209, 231},
+	{0x07E2, 0x0000, 46, 38}, {0x0496, 0x0000, 211, 229}, {0x0BC0, 0x0000, 40, 34}, {0x030D, 0x0000, 213, 227},
+	{0x1178, 0x0000, 36, 28}, {0x0206, 0x0000, 215, 225}, {0x19DA, 0x0000, 30, 22}, {0x0155, 0x0000, 217, 223},
+	{0x24EF, 0x0000, 26, 16}, {0x00E1, 0x0000, 219, 221}, {0x320E, 0x0000, 20, 220}, {0x0094, 0x0000, 71, 63},
+	{0x432A, 0x0000, 14, 8}, {0x0188, 0x0000, 61, 55}, {0x447D, 0x0000, 14, 224}, {0x0252, 0x0000, 57, 51},
+	{0x5ECE, 0x0000, 8, 2}, {0x0383, 0x0000, 53, 47}, {0x8000, 0x0000, 228, 87}, {0x0547, 0x0000, 49, 43},
+	{0x481A, 0x0000, 230, 246}, {0x07E2, 0x0000, 45, 37}, {0x3579, 0x0000, 232, 244}, {0x0BC0, 0x0000, 39, 33},
+	{0x24EF, 0x0000, 234, 238}, {0x1178, 0x0000, 35, 27}, {0x1978, 0x0000, 138, 236}, {0x19DA, 0x0000, 29, 21},
+	{0x2865, 0x0000, 24, 16}, {0x24EF, 0x0000, 25, 15}, {0x3987, 0x0000, 240, 8}, {0x320E, 0x0000, 19, 241},
+	{0x2C99, 0x0000, 22, 242}, {0x432A, 0x0000, 13, 7}, {0x3B5F, 0x0000, 16, 10}, {0x447D, 0x0000, 13, 245},
+	{0x5695, 0x0000, 10, 2}, {0x5ECE, 0x0000, 7, 1}, {0x8000, 0x0000, 244, 83}, {0x8000, 0x0000, 249, 250},
+	{0x5695, 0x0000, 10, 2}, {0x481A, 0x0000, 89, 143}, {0x481A, 0x0000, 230, 246},
+}
+
+// zpDecoder is the Z´-coder's decoder (spec 12). A context is a byte holding
+// its probability state index, starting at 0.
+type zpDecoder struct {
+	a, c int32
+	data []byte
+	pos  int
+	byte byte
+	bits int // bits of byte not yet used
+	past int // bits read past the end of data
+}
+
+// exhausted reports that decoding has run far past the end of the data, as
+// it does only on corrupt data.
+func (z *zpDecoder) exhausted() bool { return z.past > 1<<16 }
+
+func newZPDecoder(data []byte) *zpDecoder {
+	z := &zpDecoder{data: data}
+	// C starts as the first two octets (spec 12.2).
+	for range 16 {
+		z.c = z.c<<1 | z.bit()
+	}
+	return z
+}
+
+// bit returns the next bit of the input, most significant first, and 1s
+// once the input is exhausted (spec 12.1).
+func (z *zpDecoder) bit() int32 {
+	if z.bits == 0 {
+		if z.pos >= len(z.data) {
+			z.past++
+			return 1
+		}
+		z.byte = z.data[z.pos]
+		z.pos++
+		z.bits = 8
+	}
+	z.bits--
+	return int32(z.byte>>z.bits) & 1
+}
+
+// decode decodes one bit in context *k (spec Figure 1).
+func (z *zpDecoder) decode(k *uint8) int {
+	s := &zpTable[*k]
+	zz := z.a + int32(s.delta)
+	if d := 0x6000 + (zz+z.a)>>2; zz > d {
+		zz = d
+	}
+	var b int
+	// The spec's Figure 1 has C > Z: the MPS takes [Z, 0x10000), Z
+	// included, as the LPS's mapping of C past 0x10000 when C = Z shows.
+	if z.c >= zz {
+		b = int(*k & 1)
+		// The spec's Figure 1 leaves out that an MPS adapts the state only
+		// when it also renormalizes the interval; DjVuLibre's encoders
+		// adapt so, as their output shows.
+		if z.a >= int32(s.theta) && zz >= 0x8000 {
+			*k = s.mps
+		}
+		z.a = zz
+	} else {
+		b = 1 - int(*k&1)
+		z.a += 0x10000 - zz
+		z.c += 0x10000 - zz
+		*k = s.lps
+	}
+	z.renormalize()
+	return b
+}
+
+// decodePass decodes one bit without a context (spec Figure 2).
+func (z *zpDecoder) decodePass() int {
+	// The spec's Figure 2 has 0x8000 + 3A/8; DjVuLibre's encoder splits at
+	// 0x8000 + A/2, the split of a context of state 0. The two agree only
+	// while A = 0, as for the first BZZ block's header.
+	zz := 0x8000 + z.a>>1
+	var b int
+	if z.c >= zz {
+		z.a = zz
+	} else {
+		b = 1
+		z.a += 0x10000 - zz
+		z.c += 0x10000 - zz
+	}
+	z.renormalize()
+	return b
+}
+
+func (z *zpDecoder) renormalize() {
+	for z.a >= 0x8000 {
+		z.a = z.a + z.a - 0x10000
+		z.c = z.c + z.c - 0x10000 + z.bit()
+	}
+}
+
+// decodePassIW decodes one bit without a context as IW44 data needs: the
+// spec's Figure 2 split at 0x8000 + 3A/8, which IW44's encoder keeps though
+// BZZ's splits at 0x8000 + A/2 (decodePass).
+func (z *zpDecoder) decodePassIW() int {
+	zz := 0x8000 + (3*z.a)>>3
+	var b int
+	if z.c >= zz {
+		z.a = zz
+	} else {
+		b = 1
+		z.a += 0x10000 - zz
+		z.c += 0x10000 - zz
+	}
+	z.renormalize()
+	return b
+}
