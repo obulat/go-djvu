@@ -131,6 +131,62 @@ func TestWriteOutlineAndMetadata(t *testing.T) {
 	}
 }
 
+// A book whose shared_anno.iff is a plain included file, as merged books
+// have, holds no metadata for djvused: writing some adds a file of shared
+// annotations of its own, shared_anno_1.iff, as djvused does.
+func TestWriteMetadataBesideIncludedAnnotations(t *testing.T) {
+	needDjVuLibre(t, "djvused")
+	path := copyBook(t)
+	d, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := map[string]string{"Creator": "HP Scan"}
+	if err := d.WriteFile(path, Changes{Metadata: &old}); err != nil {
+		t.Fatal(err)
+	}
+	if d, err = Open(path); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range d.Components {
+		if c.Type == SharedAnnotations {
+			c.Type = Shared
+		}
+	}
+	if err := d.WriteFile(path, Changes{}); err != nil {
+		t.Fatal(err)
+	}
+	if d, err = Open(path); err != nil {
+		t.Fatal(err)
+	}
+	if got := djvusedMeta(t, path); len(got) != 0 {
+		t.Fatalf("djvused reads %q from an included file", got)
+	}
+	if got, _ := d.Metadata(); len(got) != 0 {
+		t.Fatalf("metadata %q from an included file", got)
+	}
+
+	meta := map[string]string{"title": "Маленькая книжка"}
+	if err := d.WriteFile(path, Changes{Metadata: &meta}); err != nil {
+		t.Fatal(err)
+	}
+	if d, err = Open(path); err != nil {
+		t.Fatal(err)
+	}
+	if got := djvusedMeta(t, path); !reflect.DeepEqual(got, meta) {
+		t.Errorf("djvused reads %q", got)
+	}
+	var ids []string
+	for _, c := range d.Components {
+		if c.Type == SharedAnnotations || c.ID == "shared_anno.iff" {
+			ids = append(ids, fmt.Sprintf("%s:%d", c.ID, c.Type))
+		}
+	}
+	if want := []string{"shared_anno.iff:0", "shared_anno_1.iff:3"}; !reflect.DeepEqual(ids, want) {
+		t.Errorf("components %v, want %v", ids, want)
+	}
+}
+
 // Rewriting a book unchanged keeps every byte of its pages.
 func TestWriteUnchanged(t *testing.T) {
 	for _, path := range corpus(t) {

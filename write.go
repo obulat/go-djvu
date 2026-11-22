@@ -125,7 +125,7 @@ func (d *Document) WriteFile(path string, ch Changes) error {
 func withMetadata(comps []*Component, forms []*Chunk, meta map[string]string) ([]*Component, []*Chunk, error) {
 	shared := -1
 	for i, c := range comps {
-		if c.Type == SharedAnnotations || (c.Type == Shared && (forms[i].Child("ANTz") != nil || forms[i].Child("ANTa") != nil)) {
+		if c.Type == SharedAnnotations {
 			shared = i
 			break
 		}
@@ -145,9 +145,15 @@ func withMetadata(comps []*Component, forms []*Chunk, meta map[string]string) ([
 	if err != nil {
 		return nil, nil, err
 	}
-	c := &Component{ID: sharedAnnoID, Name: sharedAnnoID, Title: sharedAnnoID, Type: SharedAnnotations, form: f}
+	// A name of its own, as djvused's shared_anno_1.iff beside a
+	// shared_anno.iff of another type.
+	id := sharedAnnoID
+	for n := 1; slices.ContainsFunc(comps, func(c *Component) bool { return c.ID == id }); n++ {
+		id = fmt.Sprintf("shared_anno_%d.iff", n)
+	}
+	c := &Component{ID: id, Name: id, Title: id, Type: SharedAnnotations, form: f}
 	// Every page includes it, after its INFO chunk, as djvused has it.
-	incl := &Chunk{ID: "INCL", Data: []byte(sharedAnnoID)}
+	incl := &Chunk{ID: "INCL", Data: []byte(id)}
 	for i, c := range comps {
 		if c.Type != PageComponent {
 			continue

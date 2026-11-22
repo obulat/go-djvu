@@ -184,8 +184,10 @@ func linkOf(e Expr, w, h int) (Link, bool) {
 // sharedAnnotations returns the file of annotations the pages share, which
 // holds the document's metadata, or nil.
 func (d *Document) sharedAnnotations() (*Component, error) {
+	// Only the type djvused writes: it reads the metadata from no other,
+	// as an included file of annotations some books carry from merging.
 	for _, c := range d.Components {
-		if c.Type != SharedAnnotations && c.Type != Shared {
+		if c.Type != SharedAnnotations {
 			continue
 		}
 		form, err := d.load(c)
