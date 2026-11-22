@@ -99,7 +99,7 @@ The rule came in two steps. A simpler one, that a step left ends every group, fi
 The tests compare with DjVuLibre's tools, so those must be installed (`brew install djvulibre`). The tests skip themselves without them or without books:
 
 ```bash
-DJVU_CORPUS=~/MyBooks DJVU_TEST_FILE=~/MyBooks/some/book.djvu go test ./godjvu
+DJVU_CORPUS=~/Books/MyBooks DJVU_TEST_FILE=~/Books/MyBooks/some/book.djvu go test ./godjvu
 ```
 
 Masks are compared pixel for pixel with `ddjvu -mode=mask`: every page of `DJVU_TEST_FILE`, and three pages of each book in `DJVU_CORPUS`. Pages re-encoded with `cjb2` must decode exactly too.
