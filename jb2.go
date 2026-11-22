@@ -311,14 +311,16 @@ type Blit struct {
 
 // DecodeJB2 decodes a JB2 image (an Sjbz chunk), with dict the symbols of
 // the shared dictionary it names, if any.
-func DecodeJB2(data []byte, dict []*Bitmap) (*Bitmap, error) {
+func DecodeJB2(data []byte, dict []*Bitmap) (_ *Bitmap, err error) {
+	defer caught(&err)
 	img, _, err := DecodeJB2Blits(data, dict)
 	return img, err
 }
 
 // DecodeJB2Blits decodes a JB2 image like DecodeJB2 and also returns its
 // shapes in the order they were placed, the order FGbz colours them in.
-func DecodeJB2Blits(data []byte, dict []*Bitmap) (*Bitmap, []Blit, error) {
+func DecodeJB2Blits(data []byte, dict []*Bitmap) (_ *Bitmap, _ []Blit, err error) {
+	defer caught(&err)
 	d := &jb2Decoder{zp: newZPDecoder(data)}
 	if err := d.run(dict, false); err != nil {
 		return nil, nil, err
@@ -328,7 +330,8 @@ func DecodeJB2Blits(data []byte, dict []*Bitmap) (*Bitmap, []Blit, error) {
 
 // DecodeJB2Dict decodes a shared JB2 dictionary (a Djbz chunk), with dict
 // the symbols of the dictionary it includes in turn, if any.
-func DecodeJB2Dict(data []byte, dict []*Bitmap) ([]*Bitmap, error) {
+func DecodeJB2Dict(data []byte, dict []*Bitmap) (_ []*Bitmap, err error) {
+	defer caught(&err)
 	d := &jb2Decoder{zp: newZPDecoder(data)}
 	if err := d.run(dict, true); err != nil {
 		return nil, err

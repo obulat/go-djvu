@@ -231,12 +231,21 @@ func (d *Document) dictionary(p *Page) ([]*Bitmap, error) {
 	return dict, nil
 }
 
+// MaxRenderPixels bounds the images Image and Render make, a gigabyte of
+// RGBA: a page's INFO may claim 65535x65535 pixels, which would ask for
+// seventeen.
+const MaxRenderPixels = 1 << 28
+
 // Image renders page i, counted from 0, at its full size and turned as its
 // INFO chunk says.
-func (d *Document) Image(i int) (*image.RGBA, error) {
+func (d *Document) Image(i int) (_ *image.RGBA, err error) {
+	defer caught(&err)
 	p, err := d.Page(i)
 	if err != nil {
 		return nil, err
+	}
+	if p.Info.Width*p.Info.Height > MaxRenderPixels {
+		return nil, fmt.Errorf("godjvu: page %d of %dx%d pixels is too large to render whole", i+1, p.Info.Width, p.Info.Height)
 	}
 	img, err := d.composite(p)
 	if err != nil {
@@ -281,8 +290,9 @@ func (lut *gammaLUT) apply(img *image.RGBA) {
 // Render renders page i, counted from 0, turned as its INFO chunk says and
 // scaled to w×h pixels, each about the average of the page's pixels it
 // covers. Smaller than the page, it never makes the page at full size.
-func (d *Document) Render(i, w, h int) (*image.RGBA, error) {
-	if w <= 0 || h <= 0 {
+func (d *Document) Render(i, w, h int) (_ *image.RGBA, err error) {
+	defer caught(&err)
+	if w <= 0 || h <= 0 || w*h > MaxRenderPixels {
 		return nil, fmt.Errorf("godjvu: bad render size %dx%d", w, h)
 	}
 	p, err := d.Page(i)
@@ -590,7 +600,8 @@ type PageInfo struct {
 }
 
 // PageInfo returns the size and resolution of page i, counted from 0.
-func (d *Document) PageInfo(i int) (PageInfo, error) {
+func (d *Document) PageInfo(i int) (_ PageInfo, err error) {
+	defer caught(&err)
 	p, err := d.Page(i)
 	if err != nil {
 		return PageInfo{}, err

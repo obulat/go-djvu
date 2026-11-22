@@ -48,7 +48,8 @@ type Text struct {
 
 // DecodeText decodes a TXTa chunk's data, or a TXTz chunk's once BZZ has
 // decompressed it.
-func DecodeText(data []byte) (*Text, error) {
+func DecodeText(data []byte) (_ *Text, err error) {
+	defer caught(&err)
 	if len(data) < 3 {
 		return nil, errors.New("godjvu: text chunk too short")
 	}
@@ -149,7 +150,8 @@ func (r *zoneReader) zone(parent, prev *Zone, start int) (*Zone, error) {
 }
 
 // Text returns page i's hidden text, counted from 0; nil if it has none.
-func (d *Document) Text(i int) (*Text, error) {
+func (d *Document) Text(i int) (_ *Text, err error) {
+	defer caught(&err)
 	p, err := d.Page(i)
 	if err != nil {
 		return nil, err
@@ -180,7 +182,8 @@ type Word struct {
 
 // Words returns page i's words in reading order, nil if it has no text.
 // Where a page's text stops at lines, each line counts as a word.
-func (d *Document) Words(i int) ([]Word, error) {
+func (d *Document) Words(i int) (_ []Word, err error) {
+	defer caught(&err)
 	t, err := d.Text(i)
 	if err != nil || t == nil || t.Page == nil {
 		return nil, err

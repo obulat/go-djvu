@@ -29,7 +29,8 @@ const sharedAnnoID = "shared_anno.iff"
 
 // Write writes the document with changes to w. Its pages' chunks are
 // written as they are, bytes for bytes.
-func (d *Document) Write(w *bytes.Buffer, ch Changes) error {
+func (d *Document) Write(w *bytes.Buffer, ch Changes) (err error) {
+	defer caught(&err)
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.root == nil {

@@ -84,7 +84,8 @@ func annotationText(chunks []*Chunk) (string, error) {
 
 // Annotations returns page i's annotations, counted from 0. Expressions
 // it cannot read are left out, as viewers do.
-func (d *Document) Annotations(i int) (*Annotations, error) {
+func (d *Document) Annotations(i int) (_ *Annotations, err error) {
+	defer caught(&err)
 	p, err := d.Page(i)
 	if err != nil {
 		return nil, err
@@ -204,7 +205,8 @@ func (d *Document) sharedAnnotations() (*Component, error) {
 // Metadata returns the document's metadata, as djvused's set-meta writes
 // it: in the annotations the pages share, or a single page's own. Keys
 // are such as "title", "author" and "year".
-func (d *Document) Metadata() (map[string]string, error) {
+func (d *Document) Metadata() (_ map[string]string, err error) {
+	defer caught(&err)
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	var chunks []*Chunk

@@ -78,7 +78,8 @@ func newComponent(w, h int) *iwComponent {
 }
 
 // Decode decodes the next chunk of the layer.
-func (im *IW44) Decode(data []byte) error {
+func (im *IW44) Decode(data []byte) (err error) {
+	defer caught(&err)
 	if len(data) < 2 {
 		return errors.New("godjvu: IW44 chunk too short")
 	}

@@ -18,7 +18,8 @@ type Bookmark struct {
 }
 
 // DecodeOutline decodes a NAVM chunk once BZZ has decompressed it.
-func DecodeOutline(data []byte) ([]*Bookmark, error) {
+func DecodeOutline(data []byte) (_ []*Bookmark, err error) {
+	defer caught(&err)
 	if len(data) < 2 {
 		return nil, errors.New("godjvu: outline too short")
 	}
@@ -82,7 +83,8 @@ func (r *outlineReader) text() (string, error) {
 }
 
 // Outline returns the document's table of contents; nil if it has none.
-func (d *Document) Outline() ([]*Bookmark, error) {
+func (d *Document) Outline() (_ []*Bookmark, err error) {
+	defer caught(&err)
 	if d.root == nil {
 		return nil, nil
 	}

@@ -18,7 +18,8 @@ type Palette struct {
 // DecodePalette decodes an FGbz chunk. The spec leaves the layout of the
 // indices vague: the blit count is a plain 24-bit integer after the colours,
 // and only the 16-bit indices that follow are BZZ-coded.
-func DecodePalette(data []byte) (*Palette, error) {
+func DecodePalette(data []byte) (_ *Palette, err error) {
+	defer caught(&err)
 	if len(data) < 3 {
 		return nil, errors.New("godjvu: FGbz chunk too short")
 	}

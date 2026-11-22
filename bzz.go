@@ -15,7 +15,8 @@ const maxBZZBlock = 4 << 20
 // DecodeBZZ decompresses data compressed with BZZ (spec Appendix 4): blocks
 // of Burrows–Wheeler transformed bytes, their move-to-front indices coded
 // with the Z´-coder, until a block of size 0.
-func DecodeBZZ(data []byte) ([]byte, error) {
+func DecodeBZZ(data []byte) (_ []byte, err error) {
+	defer caught(&err)
 	d := bzzDecoder{zp: newZPDecoder(data)}
 	var out []byte
 	for {

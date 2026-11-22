@@ -100,7 +100,8 @@ func List(items ...Expr) Expr { return Expr{List: items, IsList: true} }
 // as an escape in strings; DjVuLibre's tools also write C's, as \n and
 // octal bytes, which are read too. Like a viewer, it skips what it cannot
 // read at the end rather than failing for it, and reports that.
-func ParseExprs(text string) ([]Expr, error) {
+func ParseExprs(text string) (_ []Expr, err error) {
+	defer caught(&err)
 	p := &exprParser{s: text}
 	var out []Expr
 	for {

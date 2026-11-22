@@ -147,7 +147,8 @@ func Open(path string) (*Document, error) {
 
 // Parse parses a document's data. dir is where an indirect document's
 // components are; "" if it has none.
-func Parse(data []byte, dir string) (*Document, error) {
+func Parse(data []byte, dir string) (_ *Document, err error) {
+	defer caught(&err)
 	root, err := parseFile(data)
 	if err != nil {
 		return nil, err
@@ -278,7 +279,8 @@ func (d *Document) load(c *Component) (*Chunk, error) {
 }
 
 // Page returns page i, counted from 0.
-func (d *Document) Page(i int) (*Page, error) {
+func (d *Document) Page(i int) (_ *Page, err error) {
+	defer caught(&err)
 	if i < 0 || i >= len(d.pages) {
 		return nil, fmt.Errorf("godjvu: page %d out of range [0, %d)", i, len(d.pages))
 	}
@@ -330,4 +332,13 @@ func (d *Document) collect(p *Page, form *Chunk, seen map[string]bool) error {
 		}
 	}
 	return nil
+}
+
+// caught turns a panic, as corrupt data could cause past the decoders'
+// checks, into the error of the exported function deferring it: a bad
+// book fails a page rather than the program.
+func caught(err *error) {
+	if p := recover(); p != nil {
+		*err = fmt.Errorf("godjvu: corrupt data: %v", p)
+	}
 }
