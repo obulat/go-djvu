@@ -1,6 +1,63 @@
-# godjvu
+# go-djvu
 
-A pure-Go DjVu decoder. It replaced the viewer's cgo binding to DjVuLibre, and with it the GPL. It is written clean-room from the [DjVu v3 specification](https://www.cuminas.jp/docs/techinfo/DjVu3Spec.pdf) (LizardTech, November 2005), without reading DjVuLibre's source. DjVuLibre's command-line tools (`bzz`, `djvused`, `djvudump`, `djvmcvt`, `djvuextract`, `ddjvu`, `cjb2`, `c44`) serve only as a black box to compare output against.
+[![Go Reference](https://pkg.go.dev/badge/github.com/obulat/go-djvu.svg)](https://pkg.go.dev/github.com/obulat/go-djvu)
+[![CI](https://github.com/obulat/go-djvu/actions/workflows/ci.yml/badge.svg)](https://github.com/obulat/go-djvu/actions/workflows/ci.yml)
+
+A DjVu decoder and writer in pure Go: no cgo, no DjVuLibre, no dependencies outside the standard library. It reads bundled, indirect and single-page DjVu documents, renders their pages (bitonal masks, wavelet layers, palettes and all) pixel for pixel as DjVuLibre does, reads their hidden text with word boxes, outlines, links and metadata, and writes documents back with a new table of contents or metadata.
+
+It was written clean-room from the [DjVu v3 specification](https://www.cuminas.jp/docs/techinfo/DjVu3Spec.pdf) (LizardTech, November 2005), without reading DjVuLibre's source. DjVuLibre's command-line tools (`bzz`, `djvused`, `djvudump`, `djvmcvt`, `djvuextract`, `ddjvu`, `cjb2`, `c44`) served only as a black box to compare output against. It is the engine of [DjVu Viewer](https://github.com/obulat/djvu-viewer), a desktop reader.
+
+## Install
+
+```bash
+go get github.com/obulat/go-djvu
+```
+
+Go 1.25 or later.
+
+## Use
+
+```go
+import djvu "github.com/obulat/go-djvu"
+
+doc, err := djvu.Open("book.djvu")
+if err != nil {
+	log.Fatal(err)
+}
+defer doc.Close()
+
+// Page 1 as an image 800 pixels wide, its height in proportion.
+info, _ := doc.PageInfo(0)
+img, err := doc.Render(0, 800, 800*info.Height/info.Width)
+
+// Its words, with their boxes in the page's pixels.
+words, _ := doc.Words(0)
+
+// The table of contents, the links and the metadata.
+outline, _ := doc.Outline()
+ann, _ := doc.Annotations(0)
+meta, _ := doc.Metadata()
+
+// Write the book back with a new title.
+if meta == nil {
+	meta = map[string]string{}
+}
+meta["title"] = "A better title"
+err = doc.WriteFile("book.djvu", djvu.Changes{Metadata: &meta})
+```
+
+`Image(i)` renders a page at full size; `Render(i, w, h)` at any size, straight at screen size when smaller than the page. `Text(i)` returns a page's text zones as the file has them. The package also decodes the formats inside DjVu on their own: `DecodeBZZ` and `EncodeBZZ`, `DecodeJB2`, `IW44`, `DecodePalette`, `DecodeText`, `DecodeOutline`, `ParseExprs`. See the [package documentation](https://pkg.go.dev/github.com/obulat/go-djvu).
+
+## Untrusted files
+
+Books come from anywhere, so the decoder treats every file as hostile:
+- Sizes the data claims are bounded: images and symbols at 2²⁶ pixels, renders at 2²⁸ (a gigabyte of RGBA), BZZ blocks at their format's limit; an indirect document's components are read from its own folder alone.
+- A panic in a decoder, as corrupt data could cause past the checks, comes back from the exported function as an error rather than crashing the program.
+- `go test -fuzz` targets cover document parsing, BZZ, JB2 and IW44; a recovered panic counts as a failure there, so fuzzing still finds the bug behind it. Millions of inputs have found none.
+
+## How it was made
+
+go-djvu was written by Claude (Anthropic's Claude Code, with Claude Opus 5.5) in conversation with [Olga Bulat](https://github.com/obulat), who set the goals and the clean-room rules and tried it on her library. Every rule the spec leaves open or gets wrong was settled by measurement: building pages with the tests' own encoders, rendering them with DjVuLibre's `ddjvu`, and comparing pixel for pixel. The spec errata and rendering rules below record what that found. The tests keep comparing with DjVuLibre on every run.
 
 ## Status
 
@@ -22,7 +79,9 @@ A pure-Go DjVu decoder. It replaced the viewer's cgo binding to DjVuLibre, and w
 | Outline (`NAVM`), annotations (`ANTz`, `ANTa`): links, metadata | 8.3.3–8.3.4 | Done |
 | Writing: BZZ compression, bundled documents with a new outline and metadata | 8.3.2–8.3.4, Appendix 4 | Done; documents of separate files to do |
 
-`Document.Image(i)` renders a page at full size, as DjVuLibre does. `Document.Render(i, w, h)` scales it to any size, averaging the pixels each output pixel covers. The viewer renders with it. How fast it renders:
+## Speed
+
+`Document.Image(i)` renders a page at full size, as DjVuLibre does. `Document.Render(i, w, h)` scales it to any size, averaging the pixels each output pixel covers. How fast it renders:
 - **Layers in parallel.** The layers decode at the same time, and colour planes and rows spread over all cores.
 - **No needless scans.** Coefficient decoding keeps a count of each bucket's active coefficients, so a band with nothing yet to refine costs one decision instead of a scan of all its coefficients.
 - **Screen size directly.** Smaller than the page, `Render` never makes the page at full size. The background and foreground layers are averaged straight from their own samples, weighting each by the integral of the linear interpolation over the output pixel, as enlarging would. The mask becomes the share of each output pixel it covers, and the ink's colour is averaged under it. On every sampled page of the test library this is within 2 levels on average of the full page shrunk.
@@ -52,7 +111,7 @@ The spec has mistakes that DjVuLibre's output settles:
 - **IW44, 10.6.4, overflow.** DjVuLibre keeps the samples of the inverse transform in 16 bits. Where sharp black-and-white detail makes a lifting pass overflow, the result wraps around rather than clamps, and those pixels come out inverted. It happens on a few pages of real books. The wrap is certain after the column passes. After the row passes no test image overflows, so wrapping there too is the natural guess but unconfirmed.
 - **IW44, 10.6.7.** Blue is Y + 2Cb − ⌊Cb/4⌋, not Y + ⌊7Cb/4⌋.
 - **Directory, 8.3.2.** The file of annotations every page includes, which holds the document's metadata, has type 3. The spec lists types 0 to 2 only.
-- **Metadata.** The spec names no metadata. DjVuLibre's `djvused` keeps it as `(metadata (key "value") …)` in that shared annotation file, and godjvu reads and writes it the same way.
+- **Metadata.** The spec names no metadata. DjVuLibre's `djvused` keeps it as `(metadata (key "value") …)` in that shared annotation file, and go-djvu reads and writes it the same way.
 - **Text, 8.3.5.**
   - A zone's text offset is biased by 0x8000, like its coordinates. The spec says the field is unused and 0.
   - Each zone's text ends with the separators after it, and some words hold separators at the start or in the middle too. `Text` drops the trailing ones; `Words` drops them all.
@@ -99,7 +158,7 @@ The rule came in two steps. A simpler one, that a step left ends every group, fi
 The tests compare with DjVuLibre's tools, so those must be installed (`brew install djvulibre`). The tests skip themselves without them or without books:
 
 ```bash
-DJVU_CORPUS=~/Books/MyBooks DJVU_TEST_FILE=~/Books/MyBooks/some/book.djvu go test ./godjvu
+DJVU_CORPUS=~/Books DJVU_TEST_FILE=~/Books/some/book.djvu go test ./...
 ```
 
 Masks are compared pixel for pixel with `ddjvu -mode=mask`: every page of `DJVU_TEST_FILE`, and three pages of each book in `DJVU_CORPUS`. Pages re-encoded with `cjb2` must decode exactly too.
@@ -117,3 +176,9 @@ Whole pages are compared with `ddjvu` at full size: every page of `DJVU_TEST_FIL
 - Pages without a background, the four rotations, and gammas from 0.1 to 25.5.
 
 Text layers are compared zone by zone with `djvused`'s `print-txt`, on every page of every book that has one. Outlines are compared with `print-outline`, annotations with `print-ant`, and metadata with `print-meta`.
+
+Without `DJVU_CORPUS` and `DJVU_TEST_FILE`, the tests that need books skip themselves; those that build their own pages still run. CI runs them all with DjVuLibre installed, and fuzzes each decoder for a while.
+
+## License
+
+[MIT](LICENSE).

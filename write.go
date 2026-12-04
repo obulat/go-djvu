@@ -1,4 +1,4 @@
-package godjvu
+package djvu
 
 import (
 	"bytes"
@@ -22,7 +22,7 @@ type Changes struct {
 
 // ErrIndirect is returned for writing a document whose pages are files of
 // their own.
-var ErrIndirect = errors.New("godjvu: documents of separate files can't be written yet")
+var ErrIndirect = errors.New("djvu: documents of separate files can't be written yet")
 
 // sharedAnnoID is the ID djvused gives the file of shared annotations.
 const sharedAnnoID = "shared_anno.iff"
@@ -34,7 +34,7 @@ func (d *Document) Write(w *bytes.Buffer, ch Changes) (err error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.root == nil {
-		return errors.New("godjvu: nothing to write")
+		return errors.New("djvu: nothing to write")
 	}
 	var comps []*Component
 	var forms []*Chunk
@@ -101,7 +101,7 @@ func (d *Document) WriteFile(path string, ch Changes) error {
 	}
 	// Check what is written reads back before it replaces anything.
 	if _, err := Parse(b.Bytes(), ""); err != nil {
-		return fmt.Errorf("godjvu: the document written does not read back: %w", err)
+		return fmt.Errorf("djvu: the document written does not read back: %w", err)
 	}
 	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+"-*")
 	if err != nil {
@@ -182,7 +182,7 @@ func formWithMetadata(form *Chunk, meta map[string]string) (*Chunk, error) {
 	}
 	exprs, err := ParseExprs(text)
 	if err != nil {
-		return nil, fmt.Errorf("godjvu: annotations to rewrite: %w", err)
+		return nil, fmt.Errorf("djvu: annotations to rewrite: %w", err)
 	}
 	exprs = slices.DeleteFunc(exprs, func(e Expr) bool { return e.Head() == "metadata" })
 	if len(meta) > 0 {
@@ -230,13 +230,13 @@ func encodeOutline(bs []*Bookmark) ([]byte, error) {
 	write = func(bs []*Bookmark) error {
 		for _, b := range bs {
 			if len(b.Children) > 255 {
-				return fmt.Errorf("godjvu: %q has %d entries under it; an outline takes 255", b.Title, len(b.Children))
+				return fmt.Errorf("djvu: %q has %d entries under it; an outline takes 255", b.Title, len(b.Children))
 			}
 			count++
 			body.WriteByte(byte(len(b.Children)))
 			for _, s := range []string{b.Title, b.URL} {
 				if len(s) >= 1<<24 {
-					return errors.New("godjvu: outline text too long")
+					return errors.New("djvu: outline text too long")
 				}
 				body.Write([]byte{byte(len(s) >> 16), byte(len(s) >> 8), byte(len(s))})
 				body.WriteString(s)
@@ -251,7 +251,7 @@ func encodeOutline(bs []*Bookmark) ([]byte, error) {
 		return nil, err
 	}
 	if count > 0xffff {
-		return nil, fmt.Errorf("godjvu: %d outline entries; it takes 65535", count)
+		return nil, fmt.Errorf("djvu: %d outline entries; it takes 65535", count)
 	}
 	return append([]byte{byte(count >> 8), byte(count)}, body.Bytes()...), nil
 }
@@ -261,14 +261,14 @@ func encodeOutline(bs []*Bookmark) ([]byte, error) {
 func writeBundle(w *bytes.Buffer, version byte, comps []*Component, forms []*Chunk, navm *Chunk) error {
 	n := len(comps)
 	if n > 0xffff {
-		return fmt.Errorf("godjvu: %d files in a document", n)
+		return fmt.Errorf("djvu: %d files in a document", n)
 	}
 	// The directory's compressed part depends on the sizes only.
 	sizes := make([]int, n)
 	for i, f := range forms {
 		sizes[i] = chunkSize(f)
 		if sizes[i] >= 1<<24 {
-			return fmt.Errorf("godjvu: file %q of %d bytes; the directory takes 16 MiB", comps[i].ID, sizes[i])
+			return fmt.Errorf("djvu: file %q of %d bytes; the directory takes 16 MiB", comps[i].ID, sizes[i])
 		}
 	}
 	var dir bytes.Buffer

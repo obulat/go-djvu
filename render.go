@@ -1,4 +1,4 @@
-package godjvu
+package djvu
 
 import (
 	"fmt"
@@ -112,7 +112,7 @@ type layers struct {
 func (d *Document) decodeLayers(p *Page) (*layers, error) {
 	for _, id := range []string{"BGjp", "FGjp", "BG2k", "FG2k", "Smmr"} {
 		if p.Chunk(id) != nil {
-			return nil, fmt.Errorf("godjvu: %s layers are not supported yet", id)
+			return nil, fmt.Errorf("djvu: %s layers are not supported yet", id)
 		}
 	}
 	w, h := p.Info.Width, p.Info.Height
@@ -143,7 +143,7 @@ func (d *Document) decodeLayers(p *Page) (*layers, error) {
 		}
 	}
 	if l.mask != nil && (l.mask.Width != w || l.mask.Height != h) {
-		return nil, fmt.Errorf("godjvu: %dx%d mask on a %dx%d page", l.mask.Width, l.mask.Height, w, h)
+		return nil, fmt.Errorf("djvu: %dx%d mask on a %dx%d page", l.mask.Width, l.mask.Height, w, h)
 	}
 	if l.bg == nil {
 		l.fg = nil
@@ -195,7 +195,7 @@ func (d *Document) composite(p *Page) (*image.RGBA, error) {
 		return dst, nil
 	}
 	if mask.Width != w || mask.Height != h {
-		return nil, fmt.Errorf("godjvu: %dx%d mask on a %dx%d page", mask.Width, mask.Height, w, h)
+		return nil, fmt.Errorf("djvu: %dx%d mask on a %dx%d page", mask.Width, mask.Height, w, h)
 	}
 	if l.pal != nil {
 		paintBlits(dst, mask, blits, l.pal)
@@ -245,11 +245,11 @@ func (d *Document) Image(i int) (_ *image.RGBA, err error) {
 		return nil, err
 	}
 	if p.Info.Width*p.Info.Height > MaxRenderPixels {
-		return nil, fmt.Errorf("godjvu: page %d of %dx%d pixels is too large to render whole", i+1, p.Info.Width, p.Info.Height)
+		return nil, fmt.Errorf("djvu: page %d of %dx%d pixels is too large to render whole", i+1, p.Info.Width, p.Info.Height)
 	}
 	img, err := d.composite(p)
 	if err != nil {
-		return nil, fmt.Errorf("godjvu: page %d: %w", i+1, err)
+		return nil, fmt.Errorf("djvu: page %d: %w", i+1, err)
 	}
 	return rotate(img, p.Info.Rotation), nil
 }
@@ -293,7 +293,7 @@ func (lut *gammaLUT) apply(img *image.RGBA) {
 func (d *Document) Render(i, w, h int) (_ *image.RGBA, err error) {
 	defer caught(&err)
 	if w <= 0 || h <= 0 || w*h > MaxRenderPixels {
-		return nil, fmt.Errorf("godjvu: bad render size %dx%d", w, h)
+		return nil, fmt.Errorf("djvu: bad render size %dx%d", w, h)
 	}
 	p, err := d.Page(i)
 	if err != nil {
@@ -314,7 +314,7 @@ func (d *Document) Render(i, w, h int) (_ *image.RGBA, err error) {
 	}
 	img, err := d.renderSmall(p, sw, sh)
 	if err != nil {
-		return nil, fmt.Errorf("godjvu: page %d: %w", i+1, err)
+		return nil, fmt.Errorf("djvu: page %d: %w", i+1, err)
 	}
 	return rotate(img, p.Info.Rotation), nil
 }
@@ -578,7 +578,7 @@ func decodeLayerImage(p *Page, id string) (*image.RGBA, error) {
 		if c.ID == id {
 			found = true
 			if err := im.Decode(c.Data); err != nil {
-				return nil, fmt.Errorf("godjvu: %s: %w", id, err)
+				return nil, fmt.Errorf("djvu: %s: %w", id, err)
 			}
 		}
 	}

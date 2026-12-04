@@ -1,4 +1,4 @@
-package godjvu
+package djvu
 
 // zpWriter is the Z´-coder's encoder: what zpDecoder decodes. The spec
 // describes the decoder only; this follows from it. The code values the

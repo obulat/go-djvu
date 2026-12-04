@@ -1,4 +1,4 @@
-package godjvu
+package djvu
 
 // zpState is a row of the Z´-coder's state table (spec Appendix 3, Table 9).
 type zpState struct {

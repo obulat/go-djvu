@@ -1,7 +1,7 @@
-// Package godjvu decodes DjVu documents in pure Go, written from the DjVu v3
+// Package djvu decodes DjVu documents in pure Go, written from the DjVu v3
 // specification (LizardTech, November 2005) without reference to DjVuLibre's
 // source.
-package godjvu
+package djvu
 
 import (
 	"encoding/binary"
@@ -34,19 +34,19 @@ func (c *Chunk) Child(id string) *Chunk {
 	return nil
 }
 
-var errTruncated = errors.New("godjvu: truncated chunk")
+var errTruncated = errors.New("djvu: truncated chunk")
 
 // parseFile parses a whole DjVu file: the magic, then one FORM chunk.
 func parseFile(data []byte) (*Chunk, error) {
 	if len(data) < 4 || string(data[:4]) != magic {
-		return nil, errors.New("godjvu: not a DjVu file")
+		return nil, errors.New("djvu: not a DjVu file")
 	}
 	c, _, err := parseChunk(data, 4)
 	if err != nil {
 		return nil, err
 	}
 	if c.ID != "FORM" {
-		return nil, fmt.Errorf("godjvu: file starts with %q, not FORM", c.ID)
+		return nil, fmt.Errorf("djvu: file starts with %q, not FORM", c.ID)
 	}
 	return c, nil
 }
@@ -61,7 +61,7 @@ func parseChunk(data []byte, off int) (*Chunk, int, error) {
 	size := int(binary.BigEndian.Uint32(data[off+4 : off+8]))
 	start, end := off+8, off+8+size
 	if size < 0 || end > len(data) {
-		return nil, 0, fmt.Errorf("godjvu: chunk %q at %d is %d bytes, past the end", id, off, size)
+		return nil, 0, fmt.Errorf("djvu: chunk %q at %d is %d bytes, past the end", id, off, size)
 	}
 	c := &Chunk{ID: id, Offset: off}
 	if id != "FORM" {

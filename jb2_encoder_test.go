@@ -1,4 +1,4 @@
-package godjvu
+package djvu
 
 // jb2Encoder codes JB2 images that DecodeJB2 decodes to chosen shapes, so
 // that tests can place shapes, overlapping ones too, where encoders won't.

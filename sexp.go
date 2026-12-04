@@ -1,4 +1,4 @@
-package godjvu
+package djvu
 
 import (
 	"errors"
@@ -148,7 +148,7 @@ func (p *exprParser) space() {
 
 func (p *exprParser) expr(depth int) (Expr, error) {
 	if depth > maxDepth {
-		return Expr{}, errors.New("godjvu: annotations nested too deep")
+		return Expr{}, errors.New("djvu: annotations nested too deep")
 	}
 	switch p.s[p.i] {
 	case '(':
@@ -157,7 +157,7 @@ func (p *exprParser) expr(depth int) (Expr, error) {
 		for {
 			p.space()
 			if p.i >= len(p.s) {
-				return Expr{}, errors.New("godjvu: annotation list not closed")
+				return Expr{}, errors.New("djvu: annotation list not closed")
 			}
 			if p.s[p.i] == ')' {
 				p.i++
@@ -211,5 +211,5 @@ func (p *exprParser) str() (Expr, error) {
 			p.i++
 		}
 	}
-	return Expr{}, errors.New("godjvu: annotation string not closed")
+	return Expr{}, errors.New("djvu: annotation string not closed")
 }

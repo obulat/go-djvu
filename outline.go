@@ -1,4 +1,4 @@
-package godjvu
+package djvu
 
 import (
 	"errors"
@@ -21,7 +21,7 @@ type Bookmark struct {
 func DecodeOutline(data []byte) (_ []*Bookmark, err error) {
 	defer caught(&err)
 	if len(data) < 2 {
-		return nil, errors.New("godjvu: outline too short")
+		return nil, errors.New("djvu: outline too short")
 	}
 	total := int(data[0])<<8 | int(data[1])
 	r := &outlineReader{data: data[2:]}
@@ -43,10 +43,10 @@ type outlineReader struct {
 
 func (r *outlineReader) bookmark(depth int) (*Bookmark, error) {
 	if depth > maxDepth {
-		return nil, errors.New("godjvu: outline nested too deep")
+		return nil, errors.New("djvu: outline nested too deep")
 	}
 	if len(r.data) < 1 {
-		return nil, errors.New("godjvu: outline truncated")
+		return nil, errors.New("djvu: outline truncated")
 	}
 	children := int(r.data[0])
 	r.data = r.data[1:]
@@ -71,11 +71,11 @@ func (r *outlineReader) bookmark(depth int) (*Bookmark, error) {
 
 func (r *outlineReader) text() (string, error) {
 	if len(r.data) < 3 {
-		return "", errors.New("godjvu: outline truncated")
+		return "", errors.New("djvu: outline truncated")
 	}
 	n := int(r.data[0])<<16 | int(r.data[1])<<8 | int(r.data[2])
 	if 3+n > len(r.data) {
-		return "", fmt.Errorf("godjvu: outline text of %d bytes in %d", n, len(r.data)-3)
+		return "", fmt.Errorf("djvu: outline text of %d bytes in %d", n, len(r.data)-3)
 	}
 	s := string(r.data[3 : 3+n])
 	r.data = r.data[3+n:]
@@ -94,7 +94,7 @@ func (d *Document) Outline() (_ []*Bookmark, err error) {
 	}
 	data, err := DecodeBZZ(navm.Data)
 	if err != nil {
-		return nil, fmt.Errorf("godjvu: outline: %w", err)
+		return nil, fmt.Errorf("djvu: outline: %w", err)
 	}
 	return DecodeOutline(data)
 }

@@ -1,4 +1,4 @@
-package godjvu
+package djvu
 
 import (
 	"errors"
@@ -81,16 +81,16 @@ func newComponent(w, h int) *iwComponent {
 func (im *IW44) Decode(data []byte) (err error) {
 	defer caught(&err)
 	if len(data) < 2 {
-		return errors.New("godjvu: IW44 chunk too short")
+		return errors.New("djvu: IW44 chunk too short")
 	}
 	serial, slices := int(data[0]), int(data[1])
 	data = data[2:]
 	if serial != im.serial {
-		return fmt.Errorf("godjvu: IW44 chunk %d where %d was due", serial, im.serial)
+		return fmt.Errorf("djvu: IW44 chunk %d where %d was due", serial, im.serial)
 	}
 	if serial == 0 {
 		if len(data) < 7 {
-			return errors.New("godjvu: IW44 header too short")
+			return errors.New("djvu: IW44 header too short")
 		}
 		im.Gray = data[0]&0x80 != 0
 		im.Width = int(data[2])<<8 | int(data[3])
@@ -98,7 +98,7 @@ func (im *IW44) Decode(data []byte) (err error) {
 		im.delay = int(data[6] & 0x7f)
 		data = data[7:]
 		if im.Width == 0 || im.Height == 0 || im.Width*im.Height > maxSymbolPixels {
-			return fmt.Errorf("godjvu: IW44 image of %dx%d", im.Width, im.Height)
+			return fmt.Errorf("djvu: IW44 image of %dx%d", im.Width, im.Height)
 		}
 		n := 3
 		if im.Gray {
@@ -110,7 +110,7 @@ func (im *IW44) Decode(data []byte) (err error) {
 		im.started = true
 	}
 	if !im.started {
-		return errors.New("godjvu: IW44 data without its first chunk")
+		return errors.New("djvu: IW44 data without its first chunk")
 	}
 	im.serial++
 	zp := newZPDecoder(data)
@@ -135,7 +135,7 @@ func (im *IW44) Decode(data []byte) (err error) {
 			im.delay--
 		}
 		if zp.exhausted() {
-			return errors.New("godjvu: IW44 chunk ends early")
+			return errors.New("djvu: IW44 chunk ends early")
 		}
 	}
 	return nil
@@ -551,7 +551,7 @@ func toByte(v int32) int32 {
 // Image renders the layer as decoded so far: *image.Gray or *image.RGBA.
 func (im *IW44) Image() (image.Image, error) {
 	if !im.started {
-		return nil, errors.New("godjvu: IW44 layer has no data")
+		return nil, errors.New("djvu: IW44 layer has no data")
 	}
 	w, h := im.Width, im.Height
 	if im.Gray {

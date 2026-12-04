@@ -1,4 +1,4 @@
-package godjvu
+package djvu
 
 import (
 	"bytes"

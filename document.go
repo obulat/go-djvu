@@ -1,4 +1,4 @@
-package godjvu
+package djvu
 
 import (
 	"bytes"
@@ -40,7 +40,7 @@ func (i Info) Size() (w, h int) {
 
 func parseInfo(data []byte) (Info, error) {
 	if len(data) < 5 {
-		return Info{}, fmt.Errorf("godjvu: INFO chunk of %d bytes", len(data))
+		return Info{}, fmt.Errorf("djvu: INFO chunk of %d bytes", len(data))
 	}
 	info := Info{
 		Width:   int(binary.BigEndian.Uint16(data[0:2])),
@@ -71,7 +71,7 @@ func parseInfo(data []byte) (Info, error) {
 		}
 	}
 	if info.Width == 0 || info.Height == 0 {
-		return Info{}, fmt.Errorf("godjvu: page of %dx%d pixels", info.Width, info.Height)
+		return Info{}, fmt.Errorf("djvu: page of %dx%d pixels", info.Width, info.Height)
 	}
 	return info, nil
 }
@@ -166,18 +166,18 @@ func Parse(data []byte, dir string) (_ *Document, err error) {
 		}
 		return d, nil
 	}
-	return nil, fmt.Errorf("godjvu: unknown document form %q", root.Form)
+	return nil, fmt.Errorf("djvu: unknown document form %q", root.Form)
 }
 
 // parseDirectory reads a multipage document's DIRM chunk (spec 8.3.2).
 func (d *Document) parseDirectory(root *Chunk, data []byte) error {
 	dirm := root.Child("DIRM")
 	if dirm == nil {
-		return errors.New("godjvu: multipage document without a DIRM chunk")
+		return errors.New("djvu: multipage document without a DIRM chunk")
 	}
 	raw := dirm.Data
 	if len(raw) < 3 {
-		return errors.New("godjvu: truncated DIRM chunk")
+		return errors.New("djvu: truncated DIRM chunk")
 	}
 	bundled := raw[0]&0x80 != 0
 	n := int(binary.BigEndian.Uint16(raw[1:3]))
@@ -185,7 +185,7 @@ func (d *Document) parseDirectory(root *Chunk, data []byte) error {
 	var offsets []int
 	if bundled {
 		if len(raw) < 4*n {
-			return errors.New("godjvu: truncated DIRM offsets")
+			return errors.New("djvu: truncated DIRM offsets")
 		}
 		for i := range n {
 			offsets = append(offsets, int(binary.BigEndian.Uint32(raw[4*i:])))
@@ -194,18 +194,18 @@ func (d *Document) parseDirectory(root *Chunk, data []byte) error {
 	}
 	dir, err := DecodeBZZ(raw)
 	if err != nil {
-		return fmt.Errorf("godjvu: DIRM: %w", err)
+		return fmt.Errorf("djvu: DIRM: %w", err)
 	}
 	// Sizes (3 bytes each), flags (1 byte each), then the strings.
 	if len(dir) < 4*n {
-		return errors.New("godjvu: truncated DIRM directory")
+		return errors.New("djvu: truncated DIRM directory")
 	}
 	flags := dir[3*n : 4*n]
 	strs := dir[4*n:]
 	next := func() (string, error) {
 		i := bytes.IndexByte(strs, 0)
 		if i < 0 {
-			return "", errors.New("godjvu: unterminated DIRM string")
+			return "", errors.New("djvu: unterminated DIRM string")
 		}
 		s := string(strs[:i])
 		strs = strs[i+1:]
@@ -230,10 +230,10 @@ func (d *Document) parseDirectory(root *Chunk, data []byte) error {
 		if bundled {
 			form, _, err := parseChunk(data, offsets[i])
 			if err != nil {
-				return fmt.Errorf("godjvu: component %q: %w", c.ID, err)
+				return fmt.Errorf("djvu: component %q: %w", c.ID, err)
 			}
 			if form.ID != "FORM" {
-				return fmt.Errorf("godjvu: component %q is a %q chunk", c.ID, form.ID)
+				return fmt.Errorf("djvu: component %q is a %q chunk", c.ID, form.ID)
 			}
 			c.form = form
 		}
@@ -264,7 +264,7 @@ func (d *Document) load(c *Component) (*Chunk, error) {
 		return c.form, nil
 	}
 	if d.dir == "" {
-		return nil, fmt.Errorf("godjvu: component %q is in another file", c.ID)
+		return nil, fmt.Errorf("djvu: component %q is in another file", c.ID)
 	}
 	data, err := os.ReadFile(filepath.Join(d.dir, filepath.Base(c.Name)))
 	if err != nil {
@@ -272,7 +272,7 @@ func (d *Document) load(c *Component) (*Chunk, error) {
 	}
 	form, err := parseFile(data)
 	if err != nil {
-		return nil, fmt.Errorf("godjvu: component %q: %w", c.ID, err)
+		return nil, fmt.Errorf("djvu: component %q: %w", c.ID, err)
 	}
 	c.form = form
 	return form, nil
@@ -282,7 +282,7 @@ func (d *Document) load(c *Component) (*Chunk, error) {
 func (d *Document) Page(i int) (_ *Page, err error) {
 	defer caught(&err)
 	if i < 0 || i >= len(d.pages) {
-		return nil, fmt.Errorf("godjvu: page %d out of range [0, %d)", i, len(d.pages))
+		return nil, fmt.Errorf("djvu: page %d out of range [0, %d)", i, len(d.pages))
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -291,7 +291,7 @@ func (d *Document) Page(i int) (_ *Page, err error) {
 		return nil, err
 	}
 	if form.Form != "DJVU" {
-		return nil, fmt.Errorf("godjvu: page %d is a FORM:%s", i+1, form.Form)
+		return nil, fmt.Errorf("djvu: page %d is a FORM:%s", i+1, form.Form)
 	}
 	p := &Page{}
 	if err := d.collect(p, form, map[string]bool{}); err != nil {
@@ -299,10 +299,10 @@ func (d *Document) Page(i int) (_ *Page, err error) {
 	}
 	info := p.Chunk("INFO")
 	if info == nil {
-		return nil, fmt.Errorf("godjvu: page %d has no INFO chunk", i+1)
+		return nil, fmt.Errorf("djvu: page %d has no INFO chunk", i+1)
 	}
 	if p.Info, err = parseInfo(info.Data); err != nil {
-		return nil, fmt.Errorf("godjvu: page %d: %w", i+1, err)
+		return nil, fmt.Errorf("djvu: page %d: %w", i+1, err)
 	}
 	return p, nil
 }
@@ -321,7 +321,7 @@ func (d *Document) collect(p *Page, form *Chunk, seen map[string]bool) error {
 		seen[id] = true
 		inc := d.component(id)
 		if inc == nil {
-			return fmt.Errorf("godjvu: included file %q is not in the directory", id)
+			return fmt.Errorf("djvu: included file %q is not in the directory", id)
 		}
 		incForm, err := d.load(inc)
 		if err != nil {
@@ -339,6 +339,6 @@ func (d *Document) collect(p *Page, form *Chunk, seen map[string]bool) error {
 // book fails a page rather than the program.
 func caught(err *error) {
 	if p := recover(); p != nil {
-		*err = fmt.Errorf("godjvu: corrupt data: %v", p)
+		*err = fmt.Errorf("djvu: corrupt data: %v", p)
 	}
 }

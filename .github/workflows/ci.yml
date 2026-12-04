@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        go: ["1.25", "stable"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ matrix.go }}
+      # DjVuLibre's tools are what the tests compare with.
+      - run: sudo apt-get update && sudo apt-get install -y djvulibre-bin
+      - run: go vet ./...
+      - run: go test -race ./...
+
+  fuzz:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - run: |
+          for f in FuzzParse FuzzDecodeBZZ FuzzDecodeJB2 FuzzIW44; do
+            go test -run='^$' -fuzz="^$f\$" -fuzztime=30s . || exit 1
+          done

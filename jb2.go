@@ -1,4 +1,4 @@
-package godjvu
+package djvu
 
 import (
 	"errors"
@@ -41,7 +41,7 @@ func newBitmap(w, h int) *Bitmap {
 
 func checkSize(w, h int) error {
 	if w < 0 || h < 0 || w*h > maxSymbolPixels {
-		return fmt.Errorf("godjvu: JB2 bitmap of %dx%d", w, h)
+		return fmt.Errorf("djvu: JB2 bitmap of %dx%d", w, h)
 	}
 	return nil
 }
@@ -135,7 +135,7 @@ type jb2Decoder struct {
 // tree still descends through them.
 func (d *jb2Decoder) num(c, low, high int) (int, error) {
 	if low > high {
-		return 0, fmt.Errorf("godjvu: JB2 number range [%d, %d]", low, high)
+		return 0, fmt.Errorf("djvu: JB2 number range [%d, %d]", low, high)
 	}
 	if low == high {
 		return low, nil
@@ -198,7 +198,7 @@ func (d *jb2Decoder) num(c, low, high int) (int, error) {
 		}
 		return lo, nil
 	}
-	return 0, errors.New("godjvu: JB2 number out of range")
+	return 0, errors.New("djvu: JB2 number out of range")
 }
 
 // directBitmap decodes a w×h bitmap pixel by pixel (spec 11.5.9, Figure 2).
@@ -343,19 +343,19 @@ func (d *jb2Decoder) run(dict []*Bitmap, isDict bool) error {
 	started := false
 	for {
 		if d.zp.exhausted() {
-			return errors.New("godjvu: JB2 data ends without an end record")
+			return errors.New("djvu: JB2 data ends without an end record")
 		}
 		t, err := d.num(numRecordType, jb2Start, jb2End)
 		if err != nil {
 			return err
 		}
 		if !started && t != jb2Start && t != jb2DictOrReset && t != jb2Comment {
-			return fmt.Errorf("godjvu: JB2 record %d before the start", t)
+			return fmt.Errorf("djvu: JB2 record %d before the start", t)
 		}
 		switch t {
 		case jb2Start:
 			if started {
-				return errors.New("godjvu: JB2 image started twice")
+				return errors.New("djvu: JB2 image started twice")
 			}
 			w, err := d.num(numImageSize, 0, maxJB2)
 			if err != nil {
@@ -366,7 +366,7 @@ func (d *jb2Decoder) run(dict []*Bitmap, isDict bool) error {
 				return err
 			}
 			if d.zp.decode(&d.refine) != 0 {
-				return errors.New("godjvu: JB2 image refinement is not supported")
+				return errors.New("djvu: JB2 image refinement is not supported")
 			}
 			if isDict {
 				w, h = 0, 0
@@ -391,7 +391,7 @@ func (d *jb2Decoder) run(dict []*Bitmap, isDict bool) error {
 				return err
 			}
 			if n > len(dict) {
-				return fmt.Errorf("godjvu: JB2 needs %d shared symbols, has %d", n, len(dict))
+				return fmt.Errorf("djvu: JB2 needs %d shared symbols, has %d", n, len(dict))
 			}
 			d.library = append(d.library[:0], dict[:n]...)
 
@@ -437,7 +437,7 @@ func (d *jb2Decoder) symbol(t int) error {
 
 	default: // matched symbols
 		if len(d.library) == 0 {
-			return errors.New("godjvu: JB2 match with an empty library")
+			return errors.New("djvu: JB2 match with an empty library")
 		}
 		i, err := d.num(numMatchIndex, 0, len(d.library)-1)
 		if err != nil {

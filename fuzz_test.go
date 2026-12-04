@@ -1,4 +1,4 @@
-package godjvu
+package djvu
 
 import (
 	"os"
@@ -10,7 +10,7 @@ import (
 // error: a decoder's bug, which fuzzing is to find.
 func panicked(t *testing.T, err error) {
 	t.Helper()
-	if err != nil && strings.Contains(err.Error(), "godjvu: corrupt data:") {
+	if err != nil && strings.Contains(err.Error(), "djvu: corrupt data:") {
 		t.Fatal(err)
 	}
 }

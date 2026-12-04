@@ -1,4 +1,4 @@
-package godjvu
+package djvu
 
 import (
 	"errors"
@@ -87,7 +87,7 @@ func (d *bzzDecoder) block() ([]byte, error) {
 		return nil, nil
 	}
 	if size > maxBZZBlock {
-		return nil, fmt.Errorf("godjvu: BZZ block of %d bytes", size)
+		return nil, fmt.Errorf("djvu: BZZ block of %d bytes", size)
 	}
 	// The speed at which symbol frequencies are forgotten.
 	fshift := 0
@@ -108,7 +108,7 @@ func (d *bzzDecoder) block() ([]byte, error) {
 		idx = d.mtfIndex(idx)
 		if idx == 256 {
 			if marker >= 0 {
-				return nil, errors.New("godjvu: BZZ block with two end markers")
+				return nil, errors.New("djvu: BZZ block with two end markers")
 			}
 			marker = i
 			continue
@@ -142,7 +142,7 @@ func (d *bzzDecoder) block() ([]byte, error) {
 		freq[k] = fc
 	}
 	if marker <= 0 || marker >= size {
-		return nil, errors.New("godjvu: BZZ block without its end marker")
+		return nil, errors.New("djvu: BZZ block without its end marker")
 	}
 
 	// Invert the Burrows–Wheeler transform (spec 13.2.2.4).
@@ -160,7 +160,7 @@ func (d *bzzDecoder) block() ([]byte, error) {
 		count[i], last = last, last+count[i]
 	}
 	if last != size {
-		return nil, errors.New("godjvu: corrupt BZZ block")
+		return nil, errors.New("djvu: corrupt BZZ block")
 	}
 	out := make([]byte, size-1)
 	k := 0
@@ -169,11 +169,11 @@ func (d *bzzDecoder) block() ([]byte, error) {
 		out[i] = b
 		k = count[b] + int(posn[k])
 		if k >= size {
-			return nil, errors.New("godjvu: corrupt BZZ block")
+			return nil, errors.New("djvu: corrupt BZZ block")
 		}
 	}
 	if k != marker {
-		return nil, errors.New("godjvu: corrupt BZZ block")
+		return nil, errors.New("djvu: corrupt BZZ block")
 	}
 	return out, nil
 }

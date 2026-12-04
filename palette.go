@@ -1,4 +1,4 @@
-package godjvu
+package djvu
 
 import (
 	"errors"
@@ -21,16 +21,16 @@ type Palette struct {
 func DecodePalette(data []byte) (_ *Palette, err error) {
 	defer caught(&err)
 	if len(data) < 3 {
-		return nil, errors.New("godjvu: FGbz chunk too short")
+		return nil, errors.New("djvu: FGbz chunk too short")
 	}
 	version := data[0]
 	if version&0x7f != 0 {
-		return nil, fmt.Errorf("godjvu: FGbz version %d", version&0x7f)
+		return nil, fmt.Errorf("djvu: FGbz version %d", version&0x7f)
 	}
 	n := int(data[1])<<8 | int(data[2])
 	data = data[3:]
 	if len(data) < 3*n {
-		return nil, fmt.Errorf("godjvu: FGbz chunk too short for %d colours", n)
+		return nil, fmt.Errorf("djvu: FGbz chunk too short for %d colours", n)
 	}
 	p := &Palette{Colors: make([]color.RGBA, n)}
 	for i := range p.Colors {
@@ -42,21 +42,21 @@ func DecodePalette(data []byte) (_ *Palette, err error) {
 		return p, nil
 	}
 	if len(data) < 3 {
-		return nil, errors.New("godjvu: FGbz chunk without its blit count")
+		return nil, errors.New("djvu: FGbz chunk without its blit count")
 	}
 	count := int(data[0])<<16 | int(data[1])<<8 | int(data[2])
 	raw, err := DecodeBZZ(data[3:])
 	if err != nil {
-		return nil, fmt.Errorf("godjvu: FGbz indices: %w", err)
+		return nil, fmt.Errorf("djvu: FGbz indices: %w", err)
 	}
 	if len(raw) < 2*count {
-		return nil, fmt.Errorf("godjvu: FGbz has %d of %d indices", len(raw)/2, count)
+		return nil, fmt.Errorf("djvu: FGbz has %d of %d indices", len(raw)/2, count)
 	}
 	p.Index = make([]int, count)
 	for i := range p.Index {
 		v := int(raw[2*i])<<8 | int(raw[2*i+1])
 		if v >= n {
-			return nil, fmt.Errorf("godjvu: FGbz index %d of %d colours", v, n)
+			return nil, fmt.Errorf("djvu: FGbz index %d of %d colours", v, n)
 		}
 		p.Index[i] = v
 	}

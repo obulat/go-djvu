@@ -1,4 +1,4 @@
-package godjvu
+package djvu
 
 import (
 	"errors"
@@ -51,12 +51,12 @@ type Text struct {
 func DecodeText(data []byte) (_ *Text, err error) {
 	defer caught(&err)
 	if len(data) < 3 {
-		return nil, errors.New("godjvu: text chunk too short")
+		return nil, errors.New("djvu: text chunk too short")
 	}
 	n := int(data[0])<<16 | int(data[1])<<8 | int(data[2])
 	data = data[3:]
 	if n > len(data) {
-		return nil, fmt.Errorf("godjvu: text of %d bytes in %d", n, len(data))
+		return nil, fmt.Errorf("djvu: text of %d bytes in %d", n, len(data))
 	}
 	t := &Text{Text: string(data[:n])}
 	data = data[n:]
@@ -64,7 +64,7 @@ func DecodeText(data []byte) (_ *Text, err error) {
 		return t, nil
 	}
 	if data[0] != 1 {
-		return nil, fmt.Errorf("godjvu: text version %d", data[0])
+		return nil, fmt.Errorf("djvu: text version %d", data[0])
 	}
 	r := &zoneReader{data: data[1:], text: t.Text}
 	if len(r.data) == 0 {
@@ -91,10 +91,10 @@ const maxZones = 1 << 20
 // position is relative to; start is where its text begins.
 func (r *zoneReader) zone(parent, prev *Zone, start int) (*Zone, error) {
 	if len(r.data) < 17 {
-		return nil, errors.New("godjvu: text zone truncated")
+		return nil, errors.New("djvu: text zone truncated")
 	}
 	if r.zones++; r.zones > maxZones {
-		return nil, errors.New("godjvu: too many text zones")
+		return nil, errors.New("djvu: too many text zones")
 	}
 	d := r.data
 	r.data = r.data[17:]
@@ -102,7 +102,7 @@ func (r *zoneReader) zone(parent, prev *Zone, start int) (*Zone, error) {
 	u24 := func(i int) int { return int(d[i])<<16 | int(d[i+1])<<8 | int(d[i+2]) }
 	z := &Zone{Kind: ZoneKind(d[0])}
 	if z.Kind < PageZone || z.Kind > CharacterZone {
-		return nil, fmt.Errorf("godjvu: text zone of kind %d", d[0])
+		return nil, fmt.Errorf("djvu: text zone of kind %d", d[0])
 	}
 	x, y, w, h := u16(1), u16(3), u16(5), u16(7)
 	offset, length, children := u16(9), u24(11), u24(14)
@@ -128,7 +128,7 @@ func (r *zoneReader) zone(parent, prev *Zone, start int) (*Zone, error) {
 
 	start += offset
 	if start < 0 || length < 0 || start+length > len(r.text) {
-		return nil, fmt.Errorf("godjvu: text zone of bytes %d+%d in %d", start, length, len(r.text))
+		return nil, fmt.Errorf("djvu: text zone of bytes %d+%d in %d", start, length, len(r.text))
 	}
 	// A zone's text ends with the separators after it: a space after a
 	// word, a newline after a line, and so on.
@@ -159,7 +159,7 @@ func (d *Document) Text(i int) (_ *Text, err error) {
 	if c := p.Chunk("TXTz"); c != nil {
 		data, err := DecodeBZZ(c.Data)
 		if err != nil {
-			return nil, fmt.Errorf("godjvu: page %d text: %w", i+1, err)
+			return nil, fmt.Errorf("djvu: page %d text: %w", i+1, err)
 		}
 		return DecodeText(data)
 	}

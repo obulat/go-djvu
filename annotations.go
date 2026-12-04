@@ -1,4 +1,4 @@
-package godjvu
+package djvu
 
 import (
 	"fmt"
@@ -71,7 +71,7 @@ func annotationText(chunks []*Chunk) (string, error) {
 		case "ANTz":
 			data, err := DecodeBZZ(c.Data)
 			if err != nil {
-				return "", fmt.Errorf("godjvu: annotations: %w", err)
+				return "", fmt.Errorf("djvu: annotations: %w", err)
 			}
 			b.Write(data)
 		default:
